@@ -1,5 +1,7 @@
 package websocket.messages;
 
+import model.GameData;
+
 import java.util.Objects;
 
 /**
@@ -10,6 +12,8 @@ import java.util.Objects;
  */
 public class ServerMessage {
     ServerMessageType serverMessageType;
+    GameData gameData = null;
+    String msg = "";
 
     public enum ServerMessageType {
         LOAD_GAME,
@@ -17,13 +21,24 @@ public class ServerMessage {
         NOTIFICATION
     }
 
-    public ServerMessage(ServerMessageType type) {
+    // error and notification constructor
+    public ServerMessage(ServerMessageType type, String msg) {
+        if (type != ServerMessageType.LOAD_GAME) {throw new IllegalArgumentException();}
         this.serverMessageType = type;
+        this.msg = msg;
+    }
+
+    // load game constructor
+    public ServerMessage(ServerMessageType type, GameData game) {
+        if (type != ServerMessageType.LOAD_GAME) {throw new IllegalArgumentException();}
+        this.serverMessageType = type;
+        gameData = game;
     }
 
     public ServerMessageType getServerMessageType() {
         return this.serverMessageType;
     }
+    public GameData getGameData() {return gameData;}
 
     @Override
     public boolean equals(Object o) {

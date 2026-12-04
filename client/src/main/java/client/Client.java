@@ -48,30 +48,44 @@ public class Client implements ServerMessageObserver{
     // Padded characters.
     private  final String THREESPACES = "   ";
 
+    private PrintStream outStream;
+
     public Client(String host, int port) throws Exception {
         this.host = host;
         this.port = port;
         serverFacade = new ServerFacade(host, port);
-        webSocketFacade = new WebSocketFacade(host, port);
-        var out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
-        out.println("♕ Welcome to 240 Chess. Type help to see how gameplay works.");
+        webSocketFacade = new WebSocketFacade(host, port, this);
+        outStream = new PrintStream(System.out, true, StandardCharsets.UTF_8);
+        outStream.println("♕ Welcome to 240 Chess. Type help to see how gameplay works.");
         Scanner scanner = new Scanner(System.in);
-        stateMachineHandler(out, scanner);
+        stateMachineHandler(outStream, scanner);
         serverFacade.clearApp();
     }
     public Client () throws Exception {
         host = "localhost";
         port = 8080;
         serverFacade = new ServerFacade(host, port);
-        var out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
-        out.println("♕ Welcome to 240 Chess. Type help to see how gameplay works.");
+        outStream = new PrintStream(System.out, true, StandardCharsets.UTF_8);
+        outStream.println("♕ Welcome to 240 Chess. Type help to see how gameplay works.");
         Scanner scanner = new Scanner(System.in);
-        stateMachineHandler(out, scanner);
+        stateMachineHandler(outStream, scanner);
     }
 
     @Override
     public void notify(ServerMessage serverMessage) {
         // TODO: print messages that server sends to the client
+        switch (serverMessage.getServerMessageType()) {
+            case LOAD_GAME -> {
+                gameBoard = serverMessage.getGameData().game().getBoard();
+                outStream.print("\n");
+                displayChessBoard(outStream);
+                outStream.print(RESET_TEXT_COLOR);
+                outStream.print(RESET_BG_COLOR);
+                outStream.print("[GAMEPLAY]>>>");
+            }
+//            case NOTIFICATION -> printServerNotification();
+//            case ERROR -> printServerError();
+        }
     }
 
     private  void stateMachineHandler(PrintStream out, Scanner scanner) {
@@ -88,7 +102,6 @@ public class Client implements ServerMessageObserver{
                     }
                 }
                 case ClientState.DISPLAYGAME -> {
-                    displayChessBoard(out);
                     if (!gameplayUI(out, scanner)) {
                         return;
                     }
@@ -97,9 +110,7 @@ public class Client implements ServerMessageObserver{
         }
     }
 
-    private  void displayChessBoard(PrintStream out) {
-        gameBoard = new ChessBoard();
-        gameBoard.resetBoard();
+    private void displayChessBoard(PrintStream out) {
         out.print(ERASE_SCREEN);
         drawColDescr(out);
         drawChessBoard(out);
@@ -182,7 +193,7 @@ public class Client implements ServerMessageObserver{
         return true;
     }
 
-    private  boolean gameplayUI(PrintStream out, Scanner scanner) {
+    private boolean gameplayUI(PrintStream out, Scanner scanner) {
         out.print(RESET_TEXT_COLOR);
         out.print(RESET_BG_COLOR);
         out.print("[GAMEPLAY]>>> ");

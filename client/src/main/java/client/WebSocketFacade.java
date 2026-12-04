@@ -10,14 +10,16 @@ public class WebSocketFacade {
     WebSocketCommunicator webSocketCommunicator;
     String host;
     long port;
+    Client client;
 
-    public WebSocketFacade(String host, long port) {
+    public WebSocketFacade(String host, long port, Client client) {
         this.host = host;
         this.port = port;
+        this.client = client;
     }
 
     private void initiateWebSocket() {
-        webSocketCommunicator = new WebSocketCommunicator(host, port);
+        webSocketCommunicator = new WebSocketCommunicator(host, port, client);
     }
 
     private void sendConnectCmd(String currUserAuthToken, int gameID) {

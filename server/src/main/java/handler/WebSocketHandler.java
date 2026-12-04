@@ -1,7 +1,6 @@
 package handler;
 
 import com.google.gson.Gson;
-import dataaccess.DataAccessException;
 import dataaccess.SessionDAO;
 import dataaccess.UnauthorizedException;
 import io.javalin.websocket.*;
@@ -10,9 +9,9 @@ import org.eclipse.jetty.websocket.api.Session;
 import org.jetbrains.annotations.NotNull;
 import websocket.commands.MakeMoveCommand;
 import websocket.commands.UserGameCommand;
-import websocket.messages.ErrorMessage;
 import websocket.messages.ServerMessage;
 
+import java.io.IOException;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -57,24 +56,40 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             }
         }
         catch (UnauthorizedException e) {
-            sendMessage(session, gameId, new ErrorMessage("Error: unauthorized"));
+            sendMessage(session, gameId, new ServerMessage(ServerMessage.ServerMessageType.ERROR, "Error: unauthorized"));
         }
         catch (Exception e) {
             e.printStackTrace();
-            sendMessage(session, gameId, new ErrorMessage("Error: " + e.getMessage()));
+            sendMessage(session, gameId, new ServerMessage(ServerMessage.ServerMessageType.ERROR,"Error: " + e.getMessage()));
         }
     }
 
-    public void sendMessage(Session session, int gameID, ServerMessage msg) throws Exception {
-        session.getRemote().sendString(msg.toString());
+    public void sendMessage(Session session, int gameID, ServerMessage msg) throws IOException {
+        session.getRemote().sendString(new Gson().toJson(msg));
     }
 
-    private void connect(Session session, String username, UserGameCommand command) throws DataAccessException {
+    private void connect(Session session, String username, UserGameCommand command) {
         // send game board back to connecting client
-        int gameID = command.getGameID();
-        GameData game = sessionDAO.getGame(gameID);
-//        sendMessage(session, gameID, new ServerMessage());
-        // notify all observers and other player in game that someone has joing
+        int gameID = -1;
+        try {
+            gameID = command.getGameID();
+            GameData game = sessionDAO.getGame(gameID);
+            sendMessage(session, gameID, new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, game));
+        }
+//        catch (IllegalArgumentException e) {
+////            sendMessage(session, gameID, new ServerMessage(ServerMessage.ServerMessageType.ERROR, ""));
+//        }
+//        catch (IOException e) {
+//
+//        }
+//        catch (DataAccessException e) {
+//
+//        }
+        catch (Exception e) {
+            // TODO: make better error handling
+            System.out.print(e);
+        }
+        // notify all observers and other player in game that someone has joined
     }
 
     private void resign(Session session, String username, UserGameCommand command) {

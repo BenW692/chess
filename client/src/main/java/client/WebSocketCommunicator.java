@@ -14,7 +14,7 @@ import java.util.Locale;
 public class WebSocketCommunicator extends Endpoint {
     public Session session;
 
-    public WebSocketCommunicator(String host, long port){
+    public WebSocketCommunicator(String host, long port, Client client){
         try {
             String urlString = String.format(Locale.getDefault(), "ws://%s:%d%s", host, port, "/ws");
             URI uri = new URI(urlString);
@@ -23,7 +23,8 @@ public class WebSocketCommunicator extends Endpoint {
 
             this.session.addMessageHandler(new MessageHandler.Whole<String>() {
                 public void onMessage(String message) {
-                    System.out.println(message);
+                    ServerMessage serverMessage = new Gson().fromJson(message, ServerMessage.class);
+                    client.notify(serverMessage);
                 }
             });
         }
