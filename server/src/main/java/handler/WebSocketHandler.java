@@ -71,9 +71,10 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     private void connect(Session session, String username, UserGameCommand command) {
         // send game board back to connecting client
         int gameID = -1;
+        GameData game = null;
         try {
             gameID = command.getGameID();
-            GameData game = sessionDAO.getGame(gameID);
+            game = sessionDAO.getGame(gameID);
             sendMessage(session, gameID, new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, game));
         }
 //        catch (IllegalArgumentException e) {
@@ -90,6 +91,25 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             System.out.print(e);
         }
         // notify all observers and other player in game that someone has joined
+        String msg = "";
+        try {
+            if (gameID != -1) {
+                if (game.whiteUsername().equals(username)) {
+                    msg = username + " joined the game as the white player.";
+                } else {
+                    msg = username + " joined the game as the black player.";
+                }
+            }
+            for (Session sess : sessionMap.get(gameID)) {
+                if (sess.equals(session)) {continue;}
+                sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, msg));
+            }
+        }
+        catch (NullPointerException e) {
+            System.out.print(e);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     private void resign(Session session, String username, UserGameCommand command) {

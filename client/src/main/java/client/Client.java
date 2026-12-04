@@ -81,11 +81,16 @@ public class Client implements ServerMessageObserver{
                 displayChessBoard(outStream);
                 outStream.print(RESET_TEXT_COLOR);
                 outStream.print(RESET_BG_COLOR);
-                outStream.print("[GAMEPLAY]>>>");
+                outStream.print("[GAMEPLAY]>>>\n");
             }
-//            case NOTIFICATION -> printServerNotification();
+            case NOTIFICATION -> printServerNotification(serverMessage.getMsg());
 //            case ERROR -> printServerError();
         }
+    }
+
+    private void printServerNotification(String msg) {
+        outStream.print(SET_TEXT_COLOR_MAGENTA);
+        outStream.print("Notification: " + msg);
     }
 
     private  void stateMachineHandler(PrintStream out, Scanner scanner) {
@@ -196,7 +201,7 @@ public class Client implements ServerMessageObserver{
     private boolean gameplayUI(PrintStream out, Scanner scanner) {
         out.print(RESET_TEXT_COLOR);
         out.print(RESET_BG_COLOR);
-        out.print("[GAMEPLAY]>>> ");
+        out.print("[GAMEPLAY]>>>\n ");
 
         String line = scanner.nextLine().toLowerCase();
         out.print(SET_TEXT_COLOR_BLUE);

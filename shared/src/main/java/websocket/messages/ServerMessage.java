@@ -23,7 +23,6 @@ public class ServerMessage {
 
     // error and notification constructor
     public ServerMessage(ServerMessageType type, String msg) {
-        if (type != ServerMessageType.LOAD_GAME) {throw new IllegalArgumentException();}
         this.serverMessageType = type;
         this.msg = msg;
     }
@@ -39,7 +38,7 @@ public class ServerMessage {
         return this.serverMessageType;
     }
     public GameData getGameData() {return gameData;}
-
+    public String getMsg() {return msg;}
     @Override
     public boolean equals(Object o) {
         if (this == o) {
