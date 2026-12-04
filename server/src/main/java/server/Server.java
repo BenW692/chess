@@ -7,13 +7,16 @@ import handler.*;
 import io.javalin.*;
 import io.javalin.http.Context;
 import io.javalin.websocket.WsMessageContext;
-import jakarta.websocket.Session;
+import org.eclipse.jetty.websocket.api.Session;
 import websocket.commands.UserGameCommand;
 
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 public class Server {
     public SessionDAO sessionDAO;
+    private Map<Integer, Set<Session>> sessionMap = new HashMap<>();
     private final Javalin javalin;
 
     public Server ()
@@ -33,7 +36,7 @@ public class Server {
         final ListGamesHandler listGamesHandler = new ListGamesHandler(sessionDAO);
         final CreateGameHandler createGameHandler = new CreateGameHandler(sessionDAO);
         final JoinGameHandler joinGameHandler = new JoinGameHandler(sessionDAO);
-        final WebSocketHandler webSocketHandler = new WebSocketHandler(sessionDAO);
+        final WebSocketHandler webSocketHandler = new WebSocketHandler(sessionDAO, sessionMap);
         // Register your endpoints and exception handlers here.
         javalin.post("/user", regHandler);
         javalin.delete("/db", clearAppHandler);

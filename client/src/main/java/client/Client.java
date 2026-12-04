@@ -19,18 +19,45 @@ import java.util.*;
 import static ui.EscapeSequences.*;
 
 public class Client implements ServerMessageObserver{
-    private static String host= "localhost";
-    private static int port= 8080;
-    private static Map<Integer, Integer> gameList = new HashMap<>();
+    private  String host;
+    private  int port;
+
+    enum ClientState {
+        LOGGEDOUT,
+        LOGGEDIN,
+        DISPLAYGAME
+    }
+
+     String currUserAuthToken;
+     Map<Integer, Integer> gameList = new HashMap<>();
+    //server facade instance
+    private  ServerFacade serverFacade;
+    private  ChessBoard gameBoard;
+    private  ClientState clientState = ClientState.LOGGEDOUT;;
+    private  ChessGame.TeamColor userTeamColor;
+    private  int activeGameID = -1;
+
+    //websocket facade instance
+    WebSocketFacade webSocketFacade;
+
+    // Board dimensions.
+    private  final int BOARD_SIZE_IN_SQUARES = 8;
+    private  final int SQUARE_SIZE_IN_PADDED_CHARS = 3;
+    private  final int LINE_WIDTH_IN_PADDED_CHARS = 0;
+
+    // Padded characters.
+    private  final String THREESPACES = "   ";
 
     public Client(String host, int port) throws Exception {
         this.host = host;
         this.port = port;
         serverFacade = new ServerFacade(host, port);
+        webSocketFacade = new WebSocketFacade(host, port);
         var out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
         out.println("♕ Welcome to 240 Chess. Type help to see how gameplay works.");
         Scanner scanner = new Scanner(System.in);
         stateMachineHandler(out, scanner);
+        serverFacade.clearApp();
     }
     public Client () throws Exception {
         host = "localhost";
@@ -47,26 +74,7 @@ public class Client implements ServerMessageObserver{
         // TODO: print messages that server sends to the client
     }
 
-    enum ClientState {
-        LOGGEDOUT,
-        LOGGEDIN,
-        DISPLAYGAME
-    }
-    //server facade instance
-    private static ServerFacade serverFacade;
-    private static ChessBoard gameBoard;
-    private static ClientState clientState = ClientState.LOGGEDOUT;;
-    private static ChessGame.TeamColor userTeamColor;
-
-    // Board dimensions.
-    private static final int BOARD_SIZE_IN_SQUARES = 8;
-    private static final int SQUARE_SIZE_IN_PADDED_CHARS = 3;
-    private static final int LINE_WIDTH_IN_PADDED_CHARS = 0;
-
-    // Padded characters.
-    private static final String THREESPACES = "   ";
-
-    private static void stateMachineHandler(PrintStream out, Scanner scanner) {
+    private  void stateMachineHandler(PrintStream out, Scanner scanner) {
         while (true) {
             switch (clientState) {
                 case ClientState.LOGGEDOUT -> {
@@ -89,7 +97,7 @@ public class Client implements ServerMessageObserver{
         }
     }
 
-    private static void displayChessBoard(PrintStream out) {
+    private  void displayChessBoard(PrintStream out) {
         gameBoard = new ChessBoard();
         gameBoard.resetBoard();
         out.print(ERASE_SCREEN);
@@ -100,7 +108,7 @@ public class Client implements ServerMessageObserver{
         out.print(SET_TEXT_COLOR_WHITE);
     }
 
-    private static boolean loggedOutUI(PrintStream out, Scanner scanner) {
+    private  boolean loggedOutUI(PrintStream out, Scanner scanner) {
         out.print(RESET_TEXT_COLOR);
         out.print("[LOGGED_OUT]>>> ");
 
@@ -131,7 +139,7 @@ public class Client implements ServerMessageObserver{
         return true;
     }
 
-    private static boolean loggedInUI(PrintStream out, Scanner scanner) {
+    private  boolean loggedInUI(PrintStream out, Scanner scanner) {
         out.print(RESET_TEXT_COLOR);
         out.print("[LOGGED_IN]>>> ");
 
@@ -174,7 +182,7 @@ public class Client implements ServerMessageObserver{
         return true;
     }
 
-    private static boolean gameplayUI(PrintStream out, Scanner scanner) {
+    private  boolean gameplayUI(PrintStream out, Scanner scanner) {
         out.print(RESET_TEXT_COLOR);
         out.print(RESET_BG_COLOR);
         out.print("[GAMEPLAY]>>> ");
@@ -220,7 +228,7 @@ public class Client implements ServerMessageObserver{
         return true;
     }
 
-    private static String[] loginCommand(PrintStream out, String line) {
+    private  String[] loginCommand(PrintStream out, String line) {
         String[] response;
         String[] params =  line.split(" ");
         // send this list to server facade
@@ -235,13 +243,17 @@ public class Client implements ServerMessageObserver{
             if (!reqResponse.success()) {
                 out.print(SET_TEXT_COLOR_RED);
             }
-            else {clientState = ClientState.LOGGEDIN;}
+            else {
+                clientState = ClientState.LOGGEDIN;
+                JsonObject httpBody = JsonParser.parseString(reqResponse.httpBody()).getAsJsonObject();
+                currUserAuthToken = httpBody.get("authToken").getAsString();
+            }
             response = new String[]{reqResponse.message()};
         }
         return response;
     }
 
-    private static String[] registerCommand(PrintStream out, String line) {
+    private  String[] registerCommand(PrintStream out, String line) {
         String[] response;
         String[] params =  line.split(" ");
         if (params.length != 4)
@@ -262,14 +274,18 @@ public class Client implements ServerMessageObserver{
             if (!loginResponse.success()) {
                 out.print(SET_TEXT_COLOR_RED);
             }
-            else {clientState = ClientState.LOGGEDIN;}
+            else {
+                JsonObject httpBody = JsonParser.parseString(loginResponse.httpBody()).getAsJsonObject();
+                currUserAuthToken = httpBody.get("authToken").getAsString();
+                clientState = ClientState.LOGGEDIN;
+            }
             response = new String[]{registerResponse.message(), loginResponse.message()};
 
         }
         return response;
     }
 
-    private static String[] logoutCommand(PrintStream out) {
+    private  String[] logoutCommand(PrintStream out) {
         String[] response;
         HTTPRequestResponse reqResponse = serverFacade.logout();
         if (!reqResponse.success()) {
@@ -280,7 +296,7 @@ public class Client implements ServerMessageObserver{
         return response;
     }
 
-    private static String[] observeCommand(PrintStream out, String line, String[] response) {
+    private  String[] observeCommand(PrintStream out, String line, String[] response) {
         String[] params =  line.split(" ");
         if (params.length != 2)
         {
@@ -289,14 +305,16 @@ public class Client implements ServerMessageObserver{
                     "observe <ID> - observe the specified game"};
         }
         else {
-            serverFacade.observeGame();
+            int listGameIndex = Integer.parseInt(params[1]);
+            activeGameID = gameList.get(listGameIndex);
+            webSocketFacade.observeGame(currUserAuthToken, activeGameID);
             userTeamColor = ChessGame.TeamColor.WHITE;
             clientState = ClientState.DISPLAYGAME;
         }
         return response;
     }
 
-    private static String[] listGamesCommand(PrintStream out) {
+    private  String[] listGamesCommand(PrintStream out) {
         String[] response;
         HTTPRequestResponse reqResponse = serverFacade.listGames();
         if (!reqResponse.success()) {
@@ -315,7 +333,7 @@ public class Client implements ServerMessageObserver{
                 if (game.whiteUsername() == null) {wUsername = "No white player";}
                 else {wUsername = game.whiteUsername();}
                 if (game.blackUsername() == null) {bUsername = "No black player";}
-                else {bUsername = game.whiteUsername();}
+                else {bUsername = game.blackUsername();}
                 int gameListIndex = gameList.size() + 1;
                 gameList.put(gameListIndex, game.gameID());
                 String gameDescription = "Game #"+ gameListIndex + "  -  [Name: " + game.gameName() + ", White Player Username: " + wUsername +
@@ -327,7 +345,7 @@ public class Client implements ServerMessageObserver{
         return response;
     }
 
-    private static String[] joinGameCommand(PrintStream out, String line) {
+    private  String[] joinGameCommand(PrintStream out, String line) {
         String[] response;
         String[] params =  line.split(" ");
         // send this list to server facade
@@ -343,9 +361,11 @@ public class Client implements ServerMessageObserver{
             } else {
                 userTeamColor = ChessGame.TeamColor.BLACK;
             }
+            // send http request
             try {
                 int listGameIndex = Integer.parseInt(params[1]);
                 int gameID = gameList.get(listGameIndex);
+                activeGameID = gameID;
                 HTTPRequestResponse reqResponse = serverFacade.joinGame(params[2], gameID);
                 if (!reqResponse.success()) {
                     out.print(SET_TEXT_COLOR_RED);
@@ -361,11 +381,13 @@ public class Client implements ServerMessageObserver{
                 out.print(SET_TEXT_COLOR_RED);
                 response = new String[]{"The game ID must be a number."};
             }
+            // send web socket CONNECT command
+            webSocketFacade.joinGame(currUserAuthToken, activeGameID);
         }
         return response;
     }
 
-    private static String[] createGameCommand(PrintStream out, String line) {
+    private  String[] createGameCommand(PrintStream out, String line) {
         String[] response;
         String[] params =  line.split(" ");
         if (params.length != 2)
@@ -381,39 +403,58 @@ public class Client implements ServerMessageObserver{
                 response = new String[]{reqResponse.message()};
             }
             else {
+                JsonObject httpBody = JsonParser.parseString(reqResponse.httpBody()).getAsJsonObject();
+                Map<String, Integer> game = new Gson().fromJson(httpBody, new TypeToken<Map<String,Integer>>(){}.getType());
+                int gameListIndex = gameList.size() + 1;
+                gameList.put(gameListIndex, game.get("gameID"));
                 response = new String[]{reqResponse.message()};
             }
         }
         return response;
     }
 
-    private static String[] highlightCommand(PrintStream out, String line) {
+    private  String[] highlightCommand(PrintStream out, String line) {
+        String[] response;
+        String[] params =  line.split(" ");
+        if (params.length != 2)
+        {
+            out.print(SET_TEXT_COLOR_RED);
+            response = new String[]{"Highlight moves command was not entered correctly. Please follow this syntax:",
+                    "highlight <PIECE LOCATION> - highlight legal moves for the selected piece"};
+        }
+        else {
+            if (activeGameID != -1) {
+                webSocketFacade.highlightMoves(activeGameID);
+                response = new String[]{};
+            }
+            else{
+                response = new String[]{"You have not selected a game to join or observe. Please do that, so your highlight moves request can be completed."};
+            }
+        }
+        return response;
+    }
+
+    private  String[] resignCommand(PrintStream out) {
         String[] response = {};
         return response;
     }
 
-    private static String[] resignCommand(PrintStream out) {
+    private  String[] moveCommand(PrintStream out, String line) {
         String[] response = {};
         return response;
     }
 
-    private static String[] moveCommand(PrintStream out, String line) {
+    private  String[] leaveCommand(PrintStream out) {
         String[] response = {};
         return response;
     }
 
-    private static String[] leaveCommand(PrintStream out) {
+    private  String[] redrawCommand(PrintStream out) {
         String[] response = {};
         return response;
     }
 
-    private static String[] redrawCommand(PrintStream out) {
-        String[] response = {};
-        return response;
-    }
-
-    private static void drawColDescr(PrintStream out) {
-
+    private  void drawColDescr(PrintStream out) {
         setDarkGreen(out);
         out.print(THREESPACES);
         String[] headers = {" a ", " b ", " c ", " d ", " e ", " f ", " g ", " h "};
@@ -431,7 +472,7 @@ public class Client implements ServerMessageObserver{
         out.println();
     }
 
-    private static void drawHeader(PrintStream out, String headerText) {
+    private  void drawHeader(PrintStream out, String headerText) {
         int prefixLength = SQUARE_SIZE_IN_PADDED_CHARS / 2;
         int suffixLength = SQUARE_SIZE_IN_PADDED_CHARS / 2;
 
@@ -440,14 +481,14 @@ public class Client implements ServerMessageObserver{
         out.print(THREESPACES.repeat(suffixLength));
     }
 
-    private static void drawChessBoard(PrintStream out) {
+    private  void drawChessBoard(PrintStream out) {
 
         for (int boardRow = 0; boardRow < BOARD_SIZE_IN_SQUARES; ++boardRow) {
             drawRowOfSquares(out, boardRow);
         }
     }
 
-    private static void drawRowOfSquares(PrintStream out, int boardRow) {
+    private  void drawRowOfSquares(PrintStream out, int boardRow) {
         List<String> rowInd = List.of(" 8 ", " 7 ", " 6 ", " 5 ", " 4 ", " 3 ", " 2 ", " 1 ");
         for (int squareRow = 0; squareRow < SQUARE_SIZE_IN_PADDED_CHARS; ++squareRow) {
             for (int boardCol = 0; boardCol < BOARD_SIZE_IN_SQUARES+2; ++boardCol) {
@@ -463,7 +504,7 @@ public class Client implements ServerMessageObserver{
         }
     }
 
-    private static void printBoardSquares(PrintStream out, int boardRow, int boardCol, int squareRow) {
+    private  void printBoardSquares(PrintStream out, int boardRow, int boardCol, int squareRow) {
         int boardRowType = boardRow % 2;
         if (boardRowType != 0) {
             if (boardCol % 2 == 0) {
@@ -492,7 +533,7 @@ public class Client implements ServerMessageObserver{
         }
     }
 
-    private static void printBoardBorderColumn(PrintStream out, int boardRow, int squareRow, List<String> rowInd) {
+    private  void printBoardBorderColumn(PrintStream out, int boardRow, int squareRow, List<String> rowInd) {
         setDarkGreen(out);
         if (squareRow == SQUARE_SIZE_IN_PADDED_CHARS / 2) {
             if (userTeamColor == ChessGame.TeamColor.WHITE) {
@@ -505,7 +546,7 @@ public class Client implements ServerMessageObserver{
             out.print(THREESPACES);}
     }
 
-    private static void placePiece(PrintStream out, int boardRow, int boardCol) {
+    private  void placePiece(PrintStream out, int boardRow, int boardCol) {
         ChessPiece chessPiece = null;
         if (userTeamColor == ChessGame.TeamColor.BLACK) {
             chessPiece = gameBoard.getPiece(new ChessPosition(boardRow+1, 8 - boardCol));
@@ -525,27 +566,27 @@ public class Client implements ServerMessageObserver{
         }
     }
 
-    private static void setLightGray(PrintStream out) {
+    private  void setLightGray(PrintStream out) {
         out.print(SET_BG_COLOR_LIGHT_GREY);
         out.print(SET_TEXT_COLOR_BLACK);
     }
 
-    private static void setDarkGray(PrintStream out) {
+    private  void setDarkGray(PrintStream out) {
         out.print(SET_BG_COLOR_DARK_GREY);
         out.print(SET_TEXT_COLOR_WHITE);
     }
 
-    private static void setDarkGreen(PrintStream out) {
+    private  void setDarkGreen(PrintStream out) {
         out.print(SET_BG_COLOR_DARK_GREEN);
         out.print(SET_TEXT_COLOR_BLACK);
     }
 
-    private static void setBlack(PrintStream out) {
+    private  void setBlack(PrintStream out) {
         out.print(SET_BG_COLOR_BLACK);
         out.print(SET_TEXT_COLOR_BLACK);
     }
 
-    private static void printWIndent(PrintStream out, String[] msg) {
+    private  void printWIndent(PrintStream out, String[] msg) {
         for (var line : msg){
             out.print("   " + line + "\n");
         }

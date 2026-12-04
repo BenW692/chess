@@ -6,30 +6,32 @@ import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.util.HashMap;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 
+import chess.ChessMove;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import model.*;
+import websocket.commands.UserGameCommand;
 
 public class ServerFacade {
-    String currUserAuthToken = "";
     Map<String, String> header = new HashMap<>();
     private record CreateGameHttpRequest(String gameName) {}
     private record JoinGameHttpRequest(String playerColor, int gameID) {}
     String host;
     long port;
     HttpCommunicator httpCommunicator;
-    WebSocketCommunicator webSocketCommunicator;
 
     public ServerFacade(String host, int port) throws Exception {
         this.host = host;
         this.port = port;
         httpCommunicator = new HttpCommunicator(host, port);
     }
+
+//    public void updateAuthToken(String currUserAuthToken) {
+//        this.currUserAuthToken = currUserAuthToken;
+//    }
 
     private HTTPRequestResponse sendHTTPRequest(Record httpBody, Map<String, String> httpHeader, String path, String httpMethod){
         return httpCommunicator.sendHTTPRequest(httpBody, httpHeader, path, httpMethod);
@@ -43,7 +45,7 @@ public class ServerFacade {
         HTTPRequestResponse response = sendHTTPRequest(loginReq, null, "/session", "post");
         if (response.success()){
             JsonObject httpBody = JsonParser.parseString(response.httpBody()).getAsJsonObject();
-            currUserAuthToken = httpBody.get("authToken").getAsString();
+            String currUserAuthToken = httpBody.get("authToken").getAsString();
             header.put("authorization", currUserAuthToken);
         }
         return response;
@@ -63,6 +65,7 @@ public class ServerFacade {
         return sendHTTPRequest(null, header, "/game", "get");
     }
     public HTTPRequestResponse createGame(String gameName) {
+        // TODO: creating a game puts the new game as the first option in the list of games. We are putting it in reverse order
         if (header.isEmpty()) {
             return new HTTPRequestResponse(false, "You are unauthorized to do this action. Please login first.", null);
         }
@@ -76,11 +79,7 @@ public class ServerFacade {
         }
         JoinGameHttpRequest gameReq = new JoinGameHttpRequest(playerColor.toUpperCase(), gameID);
         HTTPRequestResponse res = sendHTTPRequest(gameReq, header, "/game", "put");
-        webSocketCommunicator = new WebSocketCommunicator(host, port);
         return res;
-    }
-
-    public void observeGame() {
     }
 
     public void clearApp() {

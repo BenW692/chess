@@ -1,10 +1,11 @@
 package handler;
 
 import com.google.gson.Gson;
+import dataaccess.DataAccessException;
 import dataaccess.SessionDAO;
 import dataaccess.UnauthorizedException;
 import io.javalin.websocket.*;
-import org.eclipse.jetty.server.Authentication;
+import model.GameData;
 import org.eclipse.jetty.websocket.api.Session;
 import org.jetbrains.annotations.NotNull;
 import websocket.commands.MakeMoveCommand;
@@ -12,12 +13,18 @@ import websocket.commands.UserGameCommand;
 import websocket.messages.ErrorMessage;
 import websocket.messages.ServerMessage;
 
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
 public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsCloseHandler {
     private SessionDAO sessionDAO;
+    private Map<Integer, Set<Session>> sessionMap;
 
-    public WebSocketHandler(SessionDAO sessionDAO)
+    public WebSocketHandler(SessionDAO sessionDAO, Map<Integer, Set<Session>> sessionMap)
     {
         this.sessionDAO = sessionDAO;
+        this.sessionMap = sessionMap;
     }
 
     @Override
@@ -62,10 +69,12 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         session.getRemote().sendString(msg.toString());
     }
 
-    private void connect(Session session, String username, UserGameCommand command) {
-//        try {
-//            var action = new Action(Action.Type.CONNECT, )
-//        }
+    private void connect(Session session, String username, UserGameCommand command) throws DataAccessException {
+        // send game board back to connecting client
+        int gameID = command.getGameID();
+        GameData game = sessionDAO.getGame(gameID);
+//        sendMessage(session, gameID, new ServerMessage());
+        // notify all observers and other player in game that someone has joing
     }
 
     private void resign(Session session, String username, UserGameCommand command) {
@@ -82,6 +91,15 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         return "";
     }
 
-    private void saveSession(int gameId, Session session) {
+    private void saveSession(int gameID, Session session) {
+        if (sessionMap.containsKey(gameID))
+        {
+            sessionMap.get(gameID).add(session);
+        }
+        else {
+            Set<Session> sessionSet = new HashSet<>();
+            sessionSet.add(session);
+            sessionMap.put(gameID, sessionSet);
+        }
     }
 }
