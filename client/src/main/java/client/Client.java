@@ -79,9 +79,6 @@ public class Client implements ServerMessageObserver{
                 gameBoard = serverMessage.getGameData().game().getBoard();
                 outStream.print("\n");
                 displayChessBoard(outStream);
-                outStream.print(RESET_TEXT_COLOR);
-                outStream.print(RESET_BG_COLOR);
-                outStream.print("[GAMEPLAY]>>>\n");
             }
             case NOTIFICATION -> printServerNotification(serverMessage.getMsg());
 //            case ERROR -> printServerError();
@@ -122,6 +119,8 @@ public class Client implements ServerMessageObserver{
         drawColDescr(out);
         out.print(SET_BG_COLOR_BLACK);
         out.print(SET_TEXT_COLOR_WHITE);
+        outStream.print(RESET_TEXT_COLOR);
+        outStream.print(RESET_BG_COLOR);
     }
 
     private  boolean loggedOutUI(PrintStream out, Scanner scanner) {
@@ -466,6 +465,8 @@ public class Client implements ServerMessageObserver{
     }
 
     private  String[] redrawCommand(PrintStream out) {
+//        outStream.print("\n");
+        displayChessBoard(out);
         String[] response = {};
         return response;
     }
