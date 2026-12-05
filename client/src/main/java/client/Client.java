@@ -90,7 +90,7 @@ public class Client implements ServerMessageObserver{
 
     private void printServerNotification(String msg) {
         outStream.print(SET_TEXT_COLOR_MAGENTA);
-        outStream.print("Notification: " + msg);
+        outStream.print("Notification: " + msg + "\n");
     }
 
     private  void stateMachineHandler(PrintStream out, Scanner scanner) {

@@ -28,7 +28,10 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
     @Override
     public void handleClose(@NotNull WsCloseContext wsCloseContext) throws Exception {
-
+        // remove closed sessions from sessionMap
+        for (Set<Session> sessions : sessionMap.values()) {
+            sessions.remove(wsCloseContext.session);
+        }
     }
 
     @Override
@@ -93,15 +96,17 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         // notify all observers and other player in game that someone has joined
         String msg = "";
         try {
-            if (gameID != -1) {
-                if (game.whiteUsername().equals(username)) {
+            if (gameID != -1 && game != null) {
+                if (game.whiteUsername() != null && game.whiteUsername().equals(username)) {
                     msg = username + " joined the game as the white player.";
-                } else {
+                } else if (game.blackUsername() != null && game.blackUsername().equals(username)){
                     msg = username + " joined the game as the black player.";
+                } else {
+                    msg = username + " joined the game as an observer.";
                 }
             }
             for (Session sess : sessionMap.get(gameID)) {
-                if (sess.equals(session)) {continue;}
+                if (sess.equals(session) || !sess.isOpen()) {continue;}
                 sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, msg));
             }
         }
