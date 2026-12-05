@@ -379,6 +379,7 @@ public class Client implements ServerMessageObserver{
             // send http request
             try {
                 int listGameIndex = Integer.parseInt(params[1]);
+                // todo: I have to create a game or list a game for the game list to be created. I can't blindly join the first game when I know another client made a game. At the very least I need a catch block for gameList being nul
                 int gameID = gameList.get(listGameIndex);
                 activeGameID = gameID;
                 HTTPRequestResponse reqResponse = serverFacade.joinGame(params[2], gameID);
@@ -386,6 +387,7 @@ public class Client implements ServerMessageObserver{
                     out.print(SET_TEXT_COLOR_RED);
                     response = new String[]{"The command failed for one of two reasons: ", "The game you are trying to join does not exist.",
                             reqResponse.message()};
+                    return response;
                 }
                 else {
                     clientState = ClientState.DISPLAYGAME;
@@ -460,6 +462,8 @@ public class Client implements ServerMessageObserver{
     }
 
     private  String[] leaveCommand(PrintStream out) {
+        webSocketFacade.leaveGame(currUserAuthToken, activeGameID);
+        clientState = ClientState.LOGGEDIN;
         String[] response = {};
         return response;
     }

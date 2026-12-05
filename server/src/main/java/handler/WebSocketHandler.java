@@ -12,6 +12,7 @@ import websocket.commands.UserGameCommand;
 import websocket.messages.ServerMessage;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +37,7 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
     @Override
     public void handleConnect(@NotNull WsConnectContext wsConnectContext) throws Exception {
-
+        wsConnectContext.session.setIdleTimeout(Duration.ofMinutes(10));
     }
 
     @Override
@@ -92,11 +93,13 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         catch (Exception e) {
             // TODO: make better error handling
             System.out.print(e);
+            e.printStackTrace();
         }
         // notify all observers and other player in game that someone has joined
         String msg = "";
         try {
             if (gameID != -1 && game != null) {
+                // TODO: sometimes I have already joined a game and then I close the client. If I open a new client with the same database and try to observe a game as the same user, this will print that I joined as the team color I had joined with initially. I need to have a finally whenever the client closes that cleans things up.
                 if (game.whiteUsername() != null && game.whiteUsername().equals(username)) {
                     msg = username + " joined the game as the white player.";
                 } else if (game.blackUsername() != null && game.blackUsername().equals(username)){
@@ -105,15 +108,20 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
                     msg = username + " joined the game as an observer.";
                 }
             }
-            for (Session sess : sessionMap.get(gameID)) {
-                if (sess.equals(session) || !sess.isOpen()) {continue;}
-                sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, msg));
-            }
+            notifyAllGamePlayers(session, gameID, msg);
         }
         catch (NullPointerException e) {
             System.out.print(e);
+            e.printStackTrace();
         } catch (IOException e) {
             throw new RuntimeException(e);
+        }
+    }
+
+    private void notifyAllGamePlayers(Session session, int gameID, String msg) throws IOException {
+        for (Session sess : sessionMap.get(gameID)) {
+            if (sess.equals(session) || !sess.isOpen()) {continue;}
+            sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, msg));
         }
     }
 
@@ -122,6 +130,19 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private void leaveGame(Session session, String username, UserGameCommand command) {
+        try {
+            int gameID = command.getGameID();
+            Set<Session> gameSessions = sessionMap.get(gameID);
+            gameSessions.remove(session);
+            String msg = username + " left the game.";
+            notifyAllGamePlayers(session, gameID, msg);
+        }
+        catch (NullPointerException e) {
+            System.out.print(e);
+e.printStackTrace();
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     private void makeMove(Session session, String username, MakeMoveCommand command) {

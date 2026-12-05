@@ -8,13 +8,14 @@ import jakarta.websocket.Endpoint;
 import websocket.commands.UserGameCommand;
 import websocket.messages.ServerMessage;
 
+import java.io.IOException;
 import java.net.URI;
 import java.util.Locale;
 
 public class WebSocketCommunicator extends Endpoint {
     public Session session;
 
-    public WebSocketCommunicator(String host, long port, Client client){
+    public WebSocketCommunicator(String host, long port, Client client) {
         try {
             String urlString = String.format(Locale.getDefault(), "ws://%s:%d%s", host, port, "/ws");
             URI uri = new URI(urlString);
@@ -27,22 +28,36 @@ public class WebSocketCommunicator extends Endpoint {
                     client.notify(serverMessage);
                 }
             });
-        }
-        catch (Exception e){
+        } catch (Exception e) {
             //TODO: make this throw an error that the client will catch
             System.out.print(e);
+            e.printStackTrace();
         }
     }
 
-    public void sendMessage(UserGameCommand cmd){
+    public void sendMessage(UserGameCommand cmd) {
         try {
             session.getBasicRemote().sendText(new Gson().toJson(cmd, UserGameCommand.class));
-        }
-        catch (Exception e){
+        } catch (Exception e) {
             //TODO: make this throw an error that the client will catch
             System.out.print(e);
+            e.printStackTrace();
         }
     }
 
-    public void onOpen(Session session, EndpointConfig endpointConfig) { }
+    public void onOpen(Session session, EndpointConfig endpointConfig) {
+    }
+
+    public void closeSession() {
+        try {
+            if (session != null && session.isOpen()) {
+                session.close();
+            }
+        } catch (IOException e) {
+            //TODO: make this throw an error that the client will catch
+            System.out.print(e);
+            e.printStackTrace();
+        }
+    }
+
 }

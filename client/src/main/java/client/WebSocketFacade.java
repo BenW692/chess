@@ -36,6 +36,11 @@ public class WebSocketFacade {
         sendConnectCmd(currUserAuthToken, gameID);
     }
 
+    public void leaveGame(String currUserAuthToken, int gameID) {
+        UserGameCommand cmd = new UserGameCommand(UserGameCommand.CommandType.LEAVE, client.currUserAuthToken, gameID);
+        webSocketCommunicator.sendMessage(cmd);
+    }
+
     public Collection<ChessMove> highlightMoves(int gameID) {
         Collection<ChessMove> validMoves = new ArrayList<>();
         return validMoves;
