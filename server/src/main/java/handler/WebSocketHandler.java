@@ -61,7 +61,7 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             if (userData == null) {
                 throw new UnauthorizedException("Error: unauthorized");
             }
-            String username = "";
+            String username = userData.username();
             switch (command.getCommandType()) {
                 case CONNECT -> connect(session, username, command);
                 case MAKE_MOVE -> makeMove(session, username, new Gson().fromJson(wsMessageContext.message(), MakeMoveCommand.class));
@@ -173,25 +173,34 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         try {
             gameID = command.getGameID();
             GameData gameData = sessionDAO.getGame(gameID);
-            ChessGame game = gameData.game();
-            move = command.getMove();
-            game.makeMove(move);
-            sessionDAO.updateGame(new GameData(gameID, gameData.whiteUsername(), gameData.whiteUsername(), gameData.gameName(), game), gameID);
-            // send updated game and notification to sessions
-            msg = username + " did the following move:" + move.toString();
-            assert gameData.equals(sessionDAO.getGame(gameID));
-            for (Session sess : sessionMap.get(gameID)) {
-                if (sess.equals(session) || !sess.isOpen()) {continue;}
-                sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, msg));
-                sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameData));
+            if (!username.equals(gameData.whiteUsername()) && !username.equals(gameData.blackUsername())){
+                safeSendErrorMsg(session, gameID, "You are not the white or black player in this game, so you cannot make a move.");
             }
-            sendMessage(session, gameID, new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameData));
+            else if (correctTurnCheck(gameData, username)){
+                ChessGame game = gameData.game();
+                move = command.getMove();
+                game.makeMove(move);
+                sessionDAO.updateGame(new GameData(gameID, gameData.whiteUsername(), gameData.whiteUsername(), gameData.gameName(), game), gameID);
+                // send updated game and notification to sessions
+                msg = username + " did the following move:" + move.toString();
+                sendMessage(session, gameID, new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameData));
+                for (Session sess : sessionMap.get(gameID)) {
+                    if (sess.equals(session) || !sess.isOpen()) {
+                        continue;
+                    }
+                    sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, msg));
+                    sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameData));
+                }
+            }
+            else {
+                safeSendErrorMsg(session, gameID, "It is not your turn, so you cannot make a move.");
+            }
         }
         catch (InvalidMoveException e) {
             // todo: make an error notification that it isn't this players turn
-            if (move == null) {msg = "There was an issue parsing the desired move. Please check command sytanx.";}
+            if (move == null) {msg = "There was an issue parsing the desired move. Please check command syntax.";}
 //            else {msg = move.toString() + " is not a valid move because " + e + ". Please make a different move.";}
-            else {msg = move.toString() + " is not a valid move. Please make a different move.";}
+            else {msg = move + " is not a valid move. Please make a different move.";}
             safeSendErrorMsg(session, gameID, msg);
         }
         catch (IOException e) {
@@ -202,7 +211,12 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             msg = "The game you are trying to make a move in could not be found in the database.";
             safeSendErrorMsg(session, gameID, msg);
         }
+    }
 
+    private boolean correctTurnCheck(GameData gameData, String username) {
+        ChessGame.TeamColor currColorTurn = gameData.game().getTeamTurn();
+        if (currColorTurn == ChessGame.TeamColor.WHITE) {return username.equals(gameData.whiteUsername());}
+        else {return username.equals(gameData.blackUsername());}
     }
 
     private void safeSendErrorMsg(Session session, int gameID, String msg) {
@@ -212,10 +226,6 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             e.printStackTrace();
             throw new RuntimeException(e);
         }
-    }
-
-    private String getUsername(String authToken) {
-        return "";
     }
 
     private void saveSession(int gameID, Session session) {

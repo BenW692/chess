@@ -141,7 +141,7 @@ public class Client implements ServerMessageObserver{
         out.print(RESET_TEXT_COLOR);
         out.print("[LOGGED_OUT]>>> ");
 
-        String line = scanner.nextLine().toLowerCase();
+        String line = scanner.nextLine();
         out.print(SET_TEXT_COLOR_BLUE);
         String[] response = {};
         if (line.equalsIgnoreCase("quit")) {
@@ -172,7 +172,7 @@ public class Client implements ServerMessageObserver{
         out.print(RESET_TEXT_COLOR);
         out.print("[LOGGED_IN]>>> ");
 
-        String line = scanner.nextLine().toLowerCase();
+        String line = scanner.nextLine();
         out.print(SET_TEXT_COLOR_BLUE);
         String[] response = new String[]{""};
         if (line.equalsIgnoreCase("quit")) {
