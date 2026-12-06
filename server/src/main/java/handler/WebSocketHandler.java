@@ -1,6 +1,10 @@
 package handler;
 
+import chess.ChessGame;
+import chess.ChessMove;
+import chess.InvalidMoveException;
 import com.google.gson.Gson;
+import dataaccess.DataAccessException;
 import dataaccess.SessionDAO;
 import dataaccess.UnauthorizedException;
 import io.javalin.websocket.*;
@@ -11,6 +15,7 @@ import websocket.commands.MakeMoveCommand;
 import websocket.commands.UserGameCommand;
 import websocket.messages.ServerMessage;
 
+import javax.xml.crypto.Data;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.HashSet;
@@ -50,11 +55,10 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
                     wsMessageContext.message(), UserGameCommand.class);
             gameId = command.getGameID();
             String username = sessionDAO.getUserWAuth(command.getAuthToken()).username();
-            saveSession(gameId, session);
 
             switch (command.getCommandType()) {
                 case CONNECT -> connect(session, username, command);
-                case MAKE_MOVE -> makeMove(session, username, (MakeMoveCommand) command);
+                case MAKE_MOVE -> makeMove(session, username, new Gson().fromJson(wsMessageContext.message(), MakeMoveCommand.class));
                 case LEAVE -> leaveGame(session, username, command);
                 case RESIGN -> resign(session, username, command);
             }
@@ -73,6 +77,7 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private void connect(Session session, String username, UserGameCommand command) {
+        saveSession(command.getGameID(), session);
         // send game board back to connecting client
         int gameID = -1;
         GameData game = null;
@@ -126,7 +131,17 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private void resign(Session session, String username, UserGameCommand command) {
-
+        try {
+            String msg = username + " admitted defeat.";
+            int gameID = command.getGameID();
+            for (Session sess : sessionMap.get(gameID)) {
+                if (!sess.isOpen()) {continue;}
+                sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, msg));
+            }
+        }
+        catch (IOException e) {
+            e.printStackTrace();
+        }
     }
 
     private void leaveGame(Session session, String username, UserGameCommand command) {
@@ -139,13 +154,58 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
         catch (NullPointerException e) {
             System.out.print(e);
-e.printStackTrace();
+            e.printStackTrace();
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
     }
 
     private void makeMove(Session session, String username, MakeMoveCommand command) {
+        ChessMove move = null;
+        String msg = null;
+        int gameID = -1;
+        try {
+            gameID = command.getGameID();
+            GameData gameData = sessionDAO.getGame(gameID);
+            ChessGame game = gameData.game();
+            move = command.getMove();
+            game.makeMove(move);
+            sessionDAO.updateGame(new GameData(gameID, gameData.whiteUsername(), gameData.whiteUsername(), gameData.gameName(), game), gameID);
+            // send updated game and notification to sessions
+            msg = username + " did the following move:" + move.toString();
+            assert gameData.equals(sessionDAO.getGame(gameID));
+            for (Session sess : sessionMap.get(gameID)) {
+                if (sess.equals(session) || !sess.isOpen()) {continue;}
+                sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, msg));
+                sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameData));
+            }
+            sendMessage(session, gameID, new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameData));
+        }
+        catch (InvalidMoveException e) {
+            // todo: make an error notification that it isn't this players turn
+            if (move == null) {msg = "There was an issue parsing the desired move. Please check command sytanx.";}
+//            else {msg = move.toString() + " is not a valid move because " + e + ". Please make a different move.";}
+            else {msg = move.toString() + " is not a valid move. Please make a different move.";}
+            safeSendErrorMsg(session, gameID, msg);
+        }
+        catch (IOException e) {
+            msg = "There is an issue sending a message from the server. Please ensure server is running.";
+            safeSendErrorMsg(session, gameID, msg);
+        }
+        catch (DataAccessException e) {
+            msg = "The game you are trying to make a move in could not be found in the database.";
+            safeSendErrorMsg(session, gameID, msg);
+        }
+
+    }
+
+    private void safeSendErrorMsg(Session session, int gameID, String msg) {
+        try {
+            sendMessage(session, gameID, new ServerMessage(ServerMessage.ServerMessageType.ERROR, msg));
+        } catch (IOException e) {
+            e.printStackTrace();
+            throw new RuntimeException(e);
+        }
     }
 
     private String getUsername(String authToken) {

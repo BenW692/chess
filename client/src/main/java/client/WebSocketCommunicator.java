@@ -5,6 +5,7 @@ import dataaccess.UnauthorizedException;
 import io.javalin.websocket.WsMessageContext;
 import jakarta.websocket.*;
 import jakarta.websocket.Endpoint;
+import websocket.commands.MakeMoveCommand;
 import websocket.commands.UserGameCommand;
 import websocket.messages.ServerMessage;
 
@@ -37,7 +38,12 @@ public class WebSocketCommunicator extends Endpoint {
 
     public void sendMessage(UserGameCommand cmd) {
         try {
-            session.getBasicRemote().sendText(new Gson().toJson(cmd, UserGameCommand.class));
+            if (cmd instanceof MakeMoveCommand) {
+                session.getBasicRemote().sendText(new Gson().toJson(cmd, MakeMoveCommand.class));
+            }
+            else {
+                session.getBasicRemote().sendText(new Gson().toJson(cmd, UserGameCommand.class));
+            }
         } catch (Exception e) {
             //TODO: make this throw an error that the client will catch
             System.out.print(e);

@@ -8,4 +8,8 @@ public class MakeMoveCommand extends UserGameCommand{
         super(CommandType.MAKE_MOVE, authToken, gameID);
         this.move = move;
     }
+
+    public ChessMove getMove() {
+        return this.move;
+    }
 }

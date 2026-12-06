@@ -27,7 +27,7 @@ public class GameService {
         else {
             updatedGame = game.setBlackUsername(username);
         }
-        sessionDAO.updateGame(updatedGame, game);
+        sessionDAO.updateGame(updatedGame, game.gameID());
     };
 
     public CreateGameResult createGame(CreateGameRequest req) throws DataAccessException {

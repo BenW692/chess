@@ -84,7 +84,7 @@ class PositiveSqlSessionDAOTest {
         GameData ogGameData = sessionDao.getGame(gameID);
         GameData newGameData = new GameData(gameID, wUsername,
                 bUsername, ogGameData.gameName(), new ChessGame());
-        sessionDao.updateGame(newGameData, ogGameData);
+        sessionDao.updateGame(newGameData, ogGameData.gameID());
         GameData datbaseNewGameData = sessionDao.getGame(gameID);
         assertEquals(datbaseNewGameData, newGameData);
     }

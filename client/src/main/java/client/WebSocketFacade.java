@@ -1,6 +1,7 @@
 package client;
 
 import chess.ChessMove;
+import websocket.commands.MakeMoveCommand;
 import websocket.commands.UserGameCommand;
 
 import java.util.ArrayList;
@@ -37,7 +38,17 @@ public class WebSocketFacade {
     }
 
     public void leaveGame(String currUserAuthToken, int gameID) {
-        UserGameCommand cmd = new UserGameCommand(UserGameCommand.CommandType.LEAVE, client.currUserAuthToken, gameID);
+        UserGameCommand cmd = new UserGameCommand(UserGameCommand.CommandType.LEAVE, currUserAuthToken, gameID);
+        webSocketCommunicator.sendMessage(cmd);
+    }
+
+    public void resignGame(String currUserAuthToken, int gameID) {
+        UserGameCommand cmd = new UserGameCommand(UserGameCommand.CommandType.RESIGN, currUserAuthToken, gameID);
+        webSocketCommunicator.sendMessage(cmd);
+    }
+
+    public void makeMove(String currUserAuthToken, int gameID, ChessMove move) {
+        MakeMoveCommand cmd = new MakeMoveCommand(currUserAuthToken, gameID, move);
         webSocketCommunicator.sendMessage(cmd);
     }
 

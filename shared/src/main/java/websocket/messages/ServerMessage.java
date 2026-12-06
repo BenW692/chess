@@ -12,8 +12,8 @@ import java.util.Objects;
  */
 public class ServerMessage {
     ServerMessageType serverMessageType;
-    GameData gameData = null;
-    String msg = "";
+    GameData game = null;
+    String message = null;
 
     public enum ServerMessageType {
         LOAD_GAME,
@@ -24,21 +24,21 @@ public class ServerMessage {
     // error and notification constructor
     public ServerMessage(ServerMessageType type, String msg) {
         this.serverMessageType = type;
-        this.msg = msg;
+        this.message = msg;
     }
 
     // load game constructor
     public ServerMessage(ServerMessageType type, GameData game) {
         if (type != ServerMessageType.LOAD_GAME) {throw new IllegalArgumentException();}
         this.serverMessageType = type;
-        gameData = game;
+        this.game = game;
     }
 
     public ServerMessageType getServerMessageType() {
         return this.serverMessageType;
     }
-    public GameData getGameData() {return gameData;}
-    public String getMsg() {return msg;}
+    public GameData getGame() {return game;}
+    public String getMessage() {return message;}
     @Override
     public boolean equals(Object o) {
         if (this == o) {

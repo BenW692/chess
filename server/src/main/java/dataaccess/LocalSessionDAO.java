@@ -68,8 +68,8 @@ public class LocalSessionDAO implements SessionDAO {
     }
 
     @Override
-    public void updateGame(GameData updatedGame, GameData originalGame) {
-        gameMap.remove(originalGame.gameID());
+    public void updateGame(GameData updatedGame, int gameID) {
+        gameMap.remove(gameID);
         gameMap.put(updatedGame.gameID(), updatedGame);
     }
 

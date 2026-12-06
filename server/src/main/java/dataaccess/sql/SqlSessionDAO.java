@@ -244,24 +244,28 @@ public class SqlSessionDAO implements SessionDAO {
     }
 
     @Override
-    public void updateGame(GameData updatedGame, GameData originalGame) throws DataAccessException {
+    public void updateGame(GameData updatedGame, int gameID) throws DataAccessException {
         String jsonChessGame = new Gson().toJson(updatedGame.game());
         String wUsername = updatedGame.whiteUsername();
         String bUsername = updatedGame.blackUsername();
-        String statement;
+        String statement = "";
         List<Object> params;
         if (wUsername != null && bUsername != null){
             statement = "UPDATE games SET whiteUsername = ?, blackUsername = ?, game = ? WHERE gameID=?";
-            params = List.of(wUsername, bUsername, jsonChessGame, originalGame.gameID());
+            params = List.of(wUsername, bUsername, jsonChessGame, gameID);
         }
         // Since join game only lets one player join at a time I can check which player is not null and respond appropriately
         else if (wUsername != null){
             statement = "UPDATE games SET whiteUsername = ?, game = ? WHERE gameID=?";
-            params = List.of(wUsername, jsonChessGame, originalGame.gameID());
+            params = List.of(wUsername, jsonChessGame, gameID);
+        }
+        else if (bUsername != null){
+            statement = "UPDATE games SET blackUsername = ?, game = ? WHERE gameID=?";
+            params = List.of(bUsername, jsonChessGame, gameID);
         }
         else {
-            statement = "UPDATE games SET blackUsername = ?, game = ? WHERE gameID=?";
-            params = List.of(bUsername, jsonChessGame, originalGame.gameID());
+            statement = "UPDATE games SET game = ? WHERE gameID = ?";
+            params = List.of(jsonChessGame, gameID);
         }
         sendSqlCommand(statement, SqlCommandType.UPDATE, params);
     }

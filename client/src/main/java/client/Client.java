@@ -1,9 +1,6 @@
 package client;
 
-import chess.ChessBoard;
-import chess.ChessGame;
-import chess.ChessPiece;
-import chess.ChessPosition;
+import chess.*;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -16,6 +13,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
+import static java.lang.Integer.parseInt;
 import static ui.EscapeSequences.*;
 
 public class Client implements ServerMessageObserver{
@@ -28,8 +26,10 @@ public class Client implements ServerMessageObserver{
         DISPLAYGAME
     }
 
-     String currUserAuthToken;
-     Map<Integer, Integer> gameList = new HashMap<>();
+    String currUserAuthToken;
+    Map<Integer, Integer> gameList = new HashMap<>();
+    boolean hasPlayerResigned = false;
+
     //server facade instance
     private  ServerFacade serverFacade;
     private  ChessBoard gameBoard;
@@ -49,6 +49,7 @@ public class Client implements ServerMessageObserver{
     private  final String THREESPACES = "   ";
 
     private PrintStream outStream;
+    private Scanner terminalScanner;
 
     public Client(String host, int port) throws Exception {
         this.host = host;
@@ -57,7 +58,9 @@ public class Client implements ServerMessageObserver{
         webSocketFacade = new WebSocketFacade(host, port, this);
         outStream = new PrintStream(System.out, true, StandardCharsets.UTF_8);
         outStream.println("♕ Welcome to 240 Chess. Type help to see how gameplay works.");
+        // TODO: I can get rid of putting scanner as function parameters and point scanner to the class attribute
         Scanner scanner = new Scanner(System.in);
+        terminalScanner = scanner;
         stateMachineHandler(outStream, scanner);
         serverFacade.clearApp();
     }
@@ -76,13 +79,18 @@ public class Client implements ServerMessageObserver{
         // TODO: print messages that server sends to the client
         switch (serverMessage.getServerMessageType()) {
             case LOAD_GAME -> {
-                gameBoard = serverMessage.getGameData().game().getBoard();
+                gameBoard = serverMessage.getGame().game().getBoard();
                 outStream.print("\n");
                 displayChessBoard(outStream);
             }
-            case NOTIFICATION -> printServerNotification(serverMessage.getMsg());
-//            case ERROR -> printServerError();
+            case NOTIFICATION -> printServerNotification(serverMessage.getMessage());
+            case ERROR -> printServerError(serverMessage.getMessage());
         }
+    }
+
+    private void printServerError(String msg) {
+        outStream.print(SET_TEXT_COLOR_RED);
+        outStream.print("Error: " + msg + "\n");
     }
 
     private void printServerNotification(String msg) {
@@ -202,7 +210,7 @@ public class Client implements ServerMessageObserver{
         out.print(RESET_BG_COLOR);
         out.print("[GAMEPLAY]>>>\n ");
 
-        String line = scanner.nextLine().toLowerCase();
+        String line = scanner.nextLine();
         out.print(SET_TEXT_COLOR_BLUE);
         String[] response;
         if (line.equalsIgnoreCase("quit")) {
@@ -227,7 +235,7 @@ public class Client implements ServerMessageObserver{
             response = moveCommand(out, line);
         }
         else if (line.equalsIgnoreCase("resign")){
-            response = resignCommand(out);
+            response = resignCommand();
         }
         else if (line.startsWith("highlight")){
             response = highlightCommand(out, line);
@@ -320,7 +328,7 @@ public class Client implements ServerMessageObserver{
                     "observe <ID> - observe the specified game"};
         }
         else {
-            int listGameIndex = Integer.parseInt(params[1]);
+            int listGameIndex = parseInt(params[1]);
             activeGameID = gameList.get(listGameIndex);
             webSocketFacade.observeGame(currUserAuthToken, activeGameID);
             userTeamColor = ChessGame.TeamColor.WHITE;
@@ -378,7 +386,7 @@ public class Client implements ServerMessageObserver{
             }
             // send http request
             try {
-                int listGameIndex = Integer.parseInt(params[1]);
+                int listGameIndex = parseInt(params[1]);
                 // todo: I have to create a game or list a game for the game list to be created. I can't blindly join the first game when I know another client made a game. At the very least I need a catch block for gameList being nul
                 int gameID = gameList.get(listGameIndex);
                 activeGameID = gameID;
@@ -444,21 +452,62 @@ public class Client implements ServerMessageObserver{
                 webSocketFacade.highlightMoves(activeGameID);
                 response = new String[]{};
             }
-            else{
+            else {
                 response = new String[]{"You have not selected a game to join or observe. Please do that, so your highlight moves request can be completed."};
             }
         }
         return response;
     }
 
-    private  String[] resignCommand(PrintStream out) {
+    private  String[] resignCommand() {
+        outStream.print("Do you yield (yes/no)? ");
+        String line = terminalScanner.nextLine().toLowerCase();
+        if (line.equals("yes")) {
+            webSocketFacade.resignGame(currUserAuthToken, activeGameID);
+            hasPlayerResigned = true;
+        }
+        else {
+            outStream.println("May you fight with the strength of a thousand suns.");
+        }
         String[] response = {};
         return response;
     }
 
     private  String[] moveCommand(PrintStream out, String line) {
+        // "move <INITIAL LOCATION> to <FINAL LOCATION> - input the move you want to make"
         String[] response = {};
+        String[] params =  line.split(" ");
+        if (hasPlayerResigned) {
+            // todo: this needs to be an error notification
+            response = new String[]{"When struck a deafening blow, sometimes it is best to stay down. You cannot make a move after admitting defeat."};
+        } else if (params.length != 4) {
+            out.print(SET_TEXT_COLOR_RED);
+            response = new String[]{"Make move command was not entered correctly. Please follow this syntax:",
+                    "move <INITIAL LOCATION> to <FINAL LOCATION>"};
+        } else if (activeGameID != -1) {
+            ChessPosition startPos = getPositionFromString(params[1]);
+            ChessPosition endPos = getPositionFromString(params[3]);
+            ChessMove move = new ChessMove(startPos, endPos);
+            //todo: have an option to put in a promotion piece
+            webSocketFacade.makeMove(currUserAuthToken, activeGameID, move);
+            response = new String[]{};
+        } else {
+            response = new String[]{"You have not selected a game to join or observe. Please do that, so your highlight moves request can be completed."};
+        }
         return response;
+    }
+
+    private ChessPosition getPositionFromString(String pos) {
+        ChessPosition chessPosition;
+        List<String> cols = List.of("a", "b", "c", "d", "e", "f", "g", "h");
+        if (pos.length() != 2) {chessPosition = null;}
+        else {
+            int row = (int) parseInt(pos.substring(1, 2));
+            // we have to add one to the column because it is on list notation
+            int col = cols.indexOf(pos.substring(0, 1)) + 1;
+            chessPosition = new ChessPosition(row, col);
+        }
+        return chessPosition;
     }
 
     private  String[] leaveCommand(PrintStream out) {
