@@ -7,6 +7,7 @@ import jakarta.websocket.*;
 import jakarta.websocket.Endpoint;
 import websocket.commands.MakeMoveCommand;
 import websocket.commands.UserGameCommand;
+import websocket.messages.ErrorMessage;
 import websocket.messages.ServerMessage;
 
 import java.io.IOException;
@@ -26,7 +27,13 @@ public class WebSocketCommunicator extends Endpoint {
             this.session.addMessageHandler(new MessageHandler.Whole<String>() {
                 public void onMessage(String message) {
                     ServerMessage serverMessage = new Gson().fromJson(message, ServerMessage.class);
-                    client.notify(serverMessage);
+                    if (serverMessage.getServerMessageType() != ServerMessage.ServerMessageType.ERROR) {
+                        client.notify(serverMessage);
+                    }
+                    else {
+                        ErrorMessage errorMessage = new Gson().fromJson(message, ErrorMessage.class);
+                        client.notify(errorMessage);
+                    }
                 }
             });
         } catch (Exception e) {

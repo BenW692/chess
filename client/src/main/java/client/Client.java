@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
 import model.GameData;
 import model.*;
+import websocket.messages.ErrorMessage;
 import websocket.messages.ServerMessage;
 
 import java.io.PrintStream;
@@ -84,7 +85,12 @@ public class Client implements ServerMessageObserver{
                 displayChessBoard(outStream);
             }
             case NOTIFICATION -> printServerNotification(serverMessage.getMessage());
-            case ERROR -> printServerError(serverMessage.getMessage());
+            case ERROR -> {
+                if (serverMessage instanceof ErrorMessage err) {
+                    printServerError(err.getErrorMessage());
+                }
+                else {printServerError(serverMessage.getMessage());}
+            }
         }
     }
 

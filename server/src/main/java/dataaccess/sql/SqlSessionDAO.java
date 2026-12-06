@@ -210,7 +210,7 @@ public class SqlSessionDAO implements SessionDAO {
         List<Object> params = List.of(gameID);
         List<List<Object>> rs = sendSqlCommand(statement, SqlCommandType.QUERY, params);
         if (rs.isEmpty()){
-            return null;
+            throw new DataAccessException("The game could not be found in the database.");
         }
         List<Object>  rsRow = rs.getFirst();
         return parseGameQueryResponse(rsRow);

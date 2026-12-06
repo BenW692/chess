@@ -8,11 +8,14 @@ import dataaccess.DataAccessException;
 import dataaccess.SessionDAO;
 import dataaccess.UnauthorizedException;
 import io.javalin.websocket.*;
+import model.AuthData;
 import model.GameData;
+import model.UserData;
 import org.eclipse.jetty.websocket.api.Session;
 import org.jetbrains.annotations.NotNull;
 import websocket.commands.MakeMoveCommand;
 import websocket.commands.UserGameCommand;
+import websocket.messages.ErrorMessage;
 import websocket.messages.ServerMessage;
 
 import javax.xml.crypto.Data;
@@ -54,8 +57,11 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             UserGameCommand command = new Gson().fromJson(
                     wsMessageContext.message(), UserGameCommand.class);
             gameId = command.getGameID();
-            String username = sessionDAO.getUserWAuth(command.getAuthToken()).username();
-
+            UserData userData = sessionDAO.getUserWAuth(command.getAuthToken());
+            if (userData == null) {
+                throw new UnauthorizedException("Error: unauthorized");
+            }
+            String username = "";
             switch (command.getCommandType()) {
                 case CONNECT -> connect(session, username, command);
                 case MAKE_MOVE -> makeMove(session, username, new Gson().fromJson(wsMessageContext.message(), MakeMoveCommand.class));
@@ -64,11 +70,7 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             }
         }
         catch (UnauthorizedException e) {
-            sendMessage(session, gameId, new ServerMessage(ServerMessage.ServerMessageType.ERROR, "Error: unauthorized"));
-        }
-        catch (Exception e) {
-            e.printStackTrace();
-            sendMessage(session, gameId, new ServerMessage(ServerMessage.ServerMessageType.ERROR,"Error: " + e.getMessage()));
+            safeSendErrorMsg(session, gameId, "You are not authorized to do that action");
         }
     }
 
@@ -81,45 +83,49 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         // send game board back to connecting client
         int gameID = -1;
         GameData game = null;
+        String msg = "";
         try {
             gameID = command.getGameID();
             game = sessionDAO.getGame(gameID);
             sendMessage(session, gameID, new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, game));
         }
-//        catch (IllegalArgumentException e) {
-////            sendMessage(session, gameID, new ServerMessage(ServerMessage.ServerMessageType.ERROR, ""));
-//        }
-//        catch (IOException e) {
-//
-//        }
-//        catch (DataAccessException e) {
-//
-//        }
-        catch (Exception e) {
-            // TODO: make better error handling
-            System.out.print(e);
-            e.printStackTrace();
+        catch (IOException e) {
+            msg = "There is an error sending messages from the server.";
+            safeSendErrorMsg(session, gameID, msg);
+            return;
         }
+        catch (DataAccessException e) {
+            msg = "The game you are trying to connect to does not exist.";
+            safeSendErrorMsg(session, gameID, msg);
+            return;
+        }
+//        catch (Exception e) {
+//            // TODO: make better error handling
+//            System.out.print(e);
+//            e.printStackTrace();
+//        }
         // notify all observers and other player in game that someone has joined
-        String msg = "";
+        String obsMsg = "";
         try {
             if (gameID != -1 && game != null) {
                 // TODO: sometimes I have already joined a game and then I close the client. If I open a new client with the same database and try to observe a game as the same user, this will print that I joined as the team color I had joined with initially. I need to have a finally whenever the client closes that cleans things up.
                 if (game.whiteUsername() != null && game.whiteUsername().equals(username)) {
-                    msg = username + " joined the game as the white player.";
+                    obsMsg = username + " joined the game as the white player.";
                 } else if (game.blackUsername() != null && game.blackUsername().equals(username)){
-                    msg = username + " joined the game as the black player.";
+                    obsMsg = username + " joined the game as the black player.";
                 } else {
-                    msg = username + " joined the game as an observer.";
+                    obsMsg = username + " joined the game as an observer.";
                 }
             }
             notifyAllGamePlayers(session, gameID, msg);
         }
-        catch (NullPointerException e) {
-            System.out.print(e);
-            e.printStackTrace();
-        } catch (IOException e) {
-            throw new RuntimeException(e);
+//        catch (NullPointerException e) {
+//            System.out.print(e);
+//            e.printStackTrace();
+//        }
+        catch (IOException e) {
+            msg = "There is an error sending messages from the server.";
+            safeSendErrorMsg(session, gameID, msg);
         }
     }
 
@@ -201,7 +207,7 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
     private void safeSendErrorMsg(Session session, int gameID, String msg) {
         try {
-            sendMessage(session, gameID, new ServerMessage(ServerMessage.ServerMessageType.ERROR, msg));
+            sendMessage(session, gameID, new ErrorMessage(ServerMessage.ServerMessageType.ERROR, null, msg));
         } catch (IOException e) {
             e.printStackTrace();
             throw new RuntimeException(e);
