@@ -1,8 +1,7 @@
 package client;
 
 import com.google.gson.Gson;
-import dataaccess.UnauthorizedException;
-import io.javalin.websocket.WsMessageContext;
+
 import jakarta.websocket.*;
 import jakarta.websocket.Endpoint;
 import websocket.commands.MakeMoveCommand;
@@ -10,7 +9,6 @@ import websocket.commands.UserGameCommand;
 import websocket.messages.ErrorMessage;
 import websocket.messages.ServerMessage;
 
-import java.io.IOException;
 import java.net.URI;
 import java.util.Locale;
 
@@ -59,18 +57,6 @@ public class WebSocketCommunicator extends Endpoint {
     }
 
     public void onOpen(Session session, EndpointConfig endpointConfig) {
-    }
-
-    public void closeSession() {
-        try {
-            if (session != null && session.isOpen()) {
-                session.close();
-            }
-        } catch (IOException e) {
-            //TODO: make this throw an error that the client will catch
-            System.out.print(e);
-            e.printStackTrace();
-        }
     }
 
 }
