@@ -29,7 +29,6 @@ public class Client implements ServerMessageObserver{
 
     String currUserAuthToken;
     Map<Integer, Integer> gameList = new HashMap<>();
-    boolean hasPlayerResigned = false;
 
     //server facade instance
     private  ServerFacade serverFacade;
@@ -470,7 +469,6 @@ public class Client implements ServerMessageObserver{
         String line = terminalScanner.nextLine().toLowerCase();
         if (line.equals("yes")) {
             webSocketFacade.resignGame(currUserAuthToken, activeGameID);
-            hasPlayerResigned = true;
         }
         else {
             outStream.println("May you fight with the strength of a thousand suns.");
@@ -483,10 +481,7 @@ public class Client implements ServerMessageObserver{
         // "move <INITIAL LOCATION> to <FINAL LOCATION> - input the move you want to make"
         String[] response = {};
         String[] params =  line.split(" ");
-        if (hasPlayerResigned) {
-            // todo: this needs to be an error notification
-            response = new String[]{"When struck a deafening blow, sometimes it is best to stay down. You cannot make a move after admitting defeat."};
-        } else if (params.length != 4) {
+        if (params.length != 4) {
             out.print(SET_TEXT_COLOR_RED);
             response = new String[]{"Make move command was not entered correctly. Please follow this syntax:",
                     "move <INITIAL LOCATION> to <FINAL LOCATION>"};

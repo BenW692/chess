@@ -26,6 +26,7 @@ import java.util.Set;
 public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsCloseHandler {
     private SessionDAO sessionDAO;
     private Map<Integer, Set<Session>> sessionMap;
+    private Set<Session> resignedSessions = new HashSet<>();
 
     public WebSocketHandler(SessionDAO sessionDAO, Map<Integer, Set<Session>> sessionMap)
     {
@@ -133,16 +134,20 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private void resign(Session session, String username, UserGameCommand command) {
+        String msg = null;
+        int gameID = -1;
         try {
-            String msg = username + " admitted defeat.";
-            int gameID = command.getGameID();
+            msg = username + " admitted defeat.";
+            gameID = command.getGameID();
             for (Session sess : sessionMap.get(gameID)) {
                 if (!sess.isOpen()) {continue;}
                 sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, msg));
             }
+            resignedSessions.add(session);
         }
         catch (IOException e) {
-            e.printStackTrace();
+            msg = "There is an issue sending a message from the server. Please ensure server is running.";
+            safeSendErrorMsg(session, gameID, msg);
         }
     }
 
@@ -171,6 +176,16 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             GameData gameData = sessionDAO.getGame(gameID);
             if (!username.equals(gameData.whiteUsername()) && !username.equals(gameData.blackUsername())){
                 safeSendErrorMsg(session, gameID, "You are not the white or black player in this game, so you cannot make a move.");
+            }
+            if (checkGameOver(gameID)) {
+                if (resignedSessions.contains(session)) {
+                    safeSendErrorMsg(session, gameID, "When struck a deafening blow, sometimes it is best to stay down. " +
+                            "You cannot make a move after admitting defeat.");
+                }
+                else {
+                    safeSendErrorMsg(session, gameID, "The blow has been dealt. There is no need to kick them while they are done. " +
+                            "You cannot make a move now that the game is over.");
+                }
             }
             else if (correctTurnCheck(gameData, username)){
                 ChessGame.TeamColor currColor = gameData.game().getTeamTurn();
@@ -213,6 +228,15 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             msg = "The game you are trying to make a move in could not be found in the database.";
             safeSendErrorMsg(session, gameID, msg);
         }
+    }
+
+    private boolean checkGameOver(int gameID) {
+        for (var sess : sessionMap.get(gameID)) {
+            if (resignedSessions.contains(sess)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void checkAndCheckmateNotify(String username, int gameID, GameData gameData) throws IOException {
