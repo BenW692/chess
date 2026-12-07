@@ -51,9 +51,4 @@ public class WebSocketFacade {
         MakeMoveCommand cmd = new MakeMoveCommand(currUserAuthToken, gameID, move);
         webSocketCommunicator.sendMessage(cmd);
     }
-
-    public Collection<ChessMove> highlightMoves(int gameID) {
-        Collection<ChessMove> validMoves = new ArrayList<>();
-        return validMoves;
-    }
 }

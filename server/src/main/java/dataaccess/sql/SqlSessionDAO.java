@@ -256,12 +256,24 @@ public class SqlSessionDAO implements SessionDAO {
         }
         // Since join game only lets one player join at a time I can check which player is not null and respond appropriately
         else if (wUsername != null){
-            statement = "UPDATE games SET whiteUsername = ?, game = ? WHERE gameID=?";
-            params = List.of(wUsername, jsonChessGame, gameID);
+            if (bUsername == null) {
+                statement = "UPDATE games SET whiteUsername = ?, blackUsername = NULL, game = ? WHERE gameID=?";
+                params = List.of(wUsername, jsonChessGame, gameID);
+            }
+            else {
+                statement = "UPDATE games SET whiteUsername = ?, game = ? WHERE gameID=?";
+                params = List.of(wUsername, jsonChessGame, gameID);
+            }
         }
         else if (bUsername != null){
-            statement = "UPDATE games SET blackUsername = ?, game = ? WHERE gameID=?";
-            params = List.of(bUsername, jsonChessGame, gameID);
+            if (wUsername == null) {
+                statement = "UPDATE games SET whiteUsername = NULL, blackUsername = ?, game = ? WHERE gameID=?";
+                params = List.of(bUsername, jsonChessGame, gameID);
+            }
+            else {
+                statement = "UPDATE games SET blackUsername = ?, game = ? WHERE gameID=?";
+                params = List.of(bUsername, jsonChessGame, gameID);
+            }
         }
         else {
             statement = "UPDATE games SET game = ? WHERE gameID = ?";

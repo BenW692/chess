@@ -32,6 +32,7 @@ public class Client implements ServerMessageObserver{
 
     //server facade instance
     private  ServerFacade serverFacade;
+    private ChessGame chessGame;
     private  ChessBoard gameBoard;
     private  ClientState clientState = ClientState.LOGGEDOUT;;
     private  ChessGame.TeamColor userTeamColor;
@@ -79,9 +80,10 @@ public class Client implements ServerMessageObserver{
         // TODO: print messages that server sends to the client
         switch (serverMessage.getServerMessageType()) {
             case LOAD_GAME -> {
-                gameBoard = serverMessage.getGame().game().getBoard();
+                chessGame = serverMessage.getGame().game();
+                gameBoard = chessGame.getBoard();
                 outStream.print("\n");
-                displayChessBoard(outStream);
+                displayChessBoard(outStream, new ArrayList<>());
             }
             case NOTIFICATION -> printServerNotification(serverMessage.getMessage());
             case ERROR -> {
@@ -125,10 +127,10 @@ public class Client implements ServerMessageObserver{
         }
     }
 
-    private void displayChessBoard(PrintStream out) {
+    private void displayChessBoard(PrintStream out, Collection<ChessPosition> positions) {
         out.print(ERASE_SCREEN);
         drawColDescr(out);
-        drawChessBoard(out);
+        drawChessBoard(out, positions);
         drawColDescr(out);
         out.print(SET_BG_COLOR_BLACK);
         out.print(SET_TEXT_COLOR_WHITE);
@@ -454,7 +456,7 @@ public class Client implements ServerMessageObserver{
         }
         else {
             if (activeGameID != -1) {
-                webSocketFacade.highlightMoves(activeGameID);
+                displayMoveOptions(params[1]);
                 response = new String[]{};
             }
             else {
@@ -462,6 +464,17 @@ public class Client implements ServerMessageObserver{
             }
         }
         return response;
+    }
+    
+    private void displayMoveOptions(String pos) {
+        ChessPosition startPos = getPositionFromString(pos);
+        Collection <ChessMove> validMoves = chessGame.validMoves(startPos);
+        Collection<ChessPosition> validEndPositions = new ArrayList<>();
+        for (var move : validMoves)
+        {
+            validEndPositions.add(move.getEndPosition());
+        }
+        displayChessBoard(outStream, validEndPositions);
     }
 
     private  String[] resignCommand() {
@@ -519,8 +532,7 @@ public class Client implements ServerMessageObserver{
     }
 
     private  String[] redrawCommand(PrintStream out) {
-//        outStream.print("\n");
-        displayChessBoard(out);
+        displayChessBoard(out, new ArrayList<>());
         String[] response = {};
         return response;
     }
@@ -552,42 +564,69 @@ public class Client implements ServerMessageObserver{
         out.print(THREESPACES.repeat(suffixLength));
     }
 
-    private  void drawChessBoard(PrintStream out) {
+    private  void drawChessBoard(PrintStream out, Collection<ChessPosition> positions) {
 
         for (int boardRow = 0; boardRow < BOARD_SIZE_IN_SQUARES; ++boardRow) {
-            drawRowOfSquares(out, boardRow);
+            drawRowOfSquares(out, boardRow, positions);
         }
     }
 
-    private  void drawRowOfSquares(PrintStream out, int boardRow) {
+    private  void drawRowOfSquares(PrintStream out, int boardRow, Collection<ChessPosition> positions) {
         List<String> rowInd = List.of(" 8 ", " 7 ", " 6 ", " 5 ", " 4 ", " 3 ", " 2 ", " 1 ");
         for (int squareRow = 0; squareRow < SQUARE_SIZE_IN_PADDED_CHARS; ++squareRow) {
-            for (int boardCol = 0; boardCol < BOARD_SIZE_IN_SQUARES+2; ++boardCol) {
-                if (boardCol == 0 || boardCol == BOARD_SIZE_IN_SQUARES+1){
+            for (int boardCol = 0; boardCol < BOARD_SIZE_IN_SQUARES + 2; ++boardCol) {
+                if (boardCol == 0 || boardCol == BOARD_SIZE_IN_SQUARES + 1) {
                     printBoardBorderColumn(out, boardRow, squareRow, rowInd);
-                }
-                else {
-                    printBoardSquares(out, boardRow, boardCol, squareRow);
+                } else {
+                    printBoardSquares(out, boardRow, boardCol, squareRow, positions);
                 }
                 setBlack(out);
             }
-            out.println();
+            out.print("\n");
         }
     }
 
-    private  void printBoardSquares(PrintStream out, int boardRow, int boardCol, int squareRow) {
+    private  void printBoardSquares(PrintStream out, int boardRow, int boardCol, int squareRow, Collection<ChessPosition> positions) {
         int boardRowType = boardRow % 2;
+        ChessPosition pos = null;
+        if (userTeamColor == ChessGame.TeamColor.WHITE) {
+            pos = new ChessPosition(8 - boardRow, boardCol);
+        }
+        else {
+            pos = new ChessPosition(boardRow + 1, 9 - boardCol);
+        }
         if (boardRowType != 0) {
             if (boardCol % 2 == 0) {
-                setLightGray(out);
+                if (positions.contains(pos)) {
+                    setBlue(out);
+                }
+                else {
+                    setLightGray(out);
+                }
             } else {
-                setDarkGray(out);
+                if (positions.contains(pos)) {
+                    setBlue(out);
+                }
+                else {
+                    setDarkGray(out);
+                }
             }
-        } else {
+        } 
+        else {
             if (boardCol % 2 == 0) {
-                setDarkGray(out);
+                if (positions.contains(pos)) {
+                    setBlue(out);
+                }
+                else {
+                    setDarkGray(out);
+                }
             } else {
-                setLightGray(out);
+                if (positions.contains(pos)) {
+                    setBlue(out);
+                }
+                else {
+                    setLightGray(out);
+                }
             }
         }
 
@@ -617,7 +656,7 @@ public class Client implements ServerMessageObserver{
             out.print(THREESPACES);}
     }
 
-    private  void placePiece(PrintStream out, int boardRow, int boardCol) {
+    private void placePiece(PrintStream out, int boardRow, int boardCol) {
         ChessPiece chessPiece = null;
         if (userTeamColor == ChessGame.TeamColor.BLACK) {
             chessPiece = gameBoard.getPiece(new ChessPosition(boardRow+1, 8 - boardCol));
@@ -647,9 +686,19 @@ public class Client implements ServerMessageObserver{
         out.print(SET_TEXT_COLOR_WHITE);
     }
 
-    private  void setDarkGreen(PrintStream out) {
+    private void setDarkGreen(PrintStream out) {
         out.print(SET_BG_COLOR_DARK_GREEN);
         out.print(SET_TEXT_COLOR_BLACK);
+    }
+
+    private void setLightGreen(PrintStream out) {
+        out.print(SET_BG_COLOR_GREEN);
+        out.print(SET_TEXT_COLOR_BLACK);
+    }
+
+    private void setBlue(PrintStream out) {
+        out.print(SET_BG_COLOR_BLUE);
+        out.print(SET_TEXT_COLOR_BLUE);
     }
 
     private  void setBlack(PrintStream out) {

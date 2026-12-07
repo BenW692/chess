@@ -111,7 +111,7 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
                     obsMsg = username + " joined the game as an observer.";
                 }
             }
-            notifyAllGamePlayersButCurrSession(session, gameID, msg);
+            notifyAllGamePlayersButCurrSession(session, gameID, obsMsg);
         }
         catch (IOException e) {
             msg = "There is an error sending messages from the server.";
@@ -165,18 +165,35 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private void leaveGame(Session session, String username, UserGameCommand command) {
+        int gameID = -1;
+        String msg = "";
         try {
-            int gameID = command.getGameID();
+            gameID = command.getGameID();
+            GameData gameData = sessionDAO.getGame(gameID);
             Set<Session> gameSessions = sessionMap.get(gameID);
             gameSessions.remove(session);
-            String msg = username + " left the game.";
+            // remove the player that is leaving from the game in the database
+            if (username.equals(gameData.whiteUsername())) {
+                sessionDAO.updateGame(new GameData(gameID, null, gameData.blackUsername(), gameData.gameName(), gameData.game()),
+                        gameID);
+                msg = username + " the white player left the game.";
+            }
+            else if (username.equals(gameData.blackUsername())){
+                sessionDAO.updateGame(new GameData(gameID, gameData.whiteUsername(), null, gameData.gameName(), gameData.game()),
+                        gameID);
+                msg = username + " the black player left the game.";
+            }
+            else {
+                msg = username + " an observer left the game.";
+            }
             notifyAllGamePlayersButCurrSession(session, gameID, msg);
         }
-        catch (NullPointerException e) {
-            System.out.print(e);
-            e.printStackTrace();
-        } catch (IOException e) {
-            throw new RuntimeException(e);
+        catch (IOException e) {
+            msg = "There is an issue sending a message from the server. Please ensure server is running.";
+            safeSendErrorMsg(session, gameID, msg);
+        } catch (DataAccessException e) {
+            msg = "The game you are trying to leave was not found in the database.";
+            safeSendErrorMsg(session, gameID, msg);
         }
     }
 
