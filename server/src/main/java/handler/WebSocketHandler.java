@@ -137,6 +137,16 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         String msg = null;
         int gameID = -1;
         try {
+            gameID = command.getGameID();
+            GameData gameData = sessionDAO.getGame(gameID);
+            if (!username.equals(gameData.whiteUsername()) && !username.equals(gameData.blackUsername())){
+                safeSendErrorMsg(session, gameID, "You are not the white or black player in this game, so you cannot resign.");
+                return;
+            }
+            if (checkGameOver(gameID)) {
+                safeSendErrorMsg(session, gameID, "The game is already over, so you cannot resign.");
+                return;
+            }
             msg = username + " admitted defeat.";
             gameID = command.getGameID();
             for (Session sess : sessionMap.get(gameID)) {
@@ -147,6 +157,9 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
         catch (IOException e) {
             msg = "There is an issue sending a message from the server. Please ensure server is running.";
+            safeSendErrorMsg(session, gameID, msg);
+        } catch (DataAccessException e) {
+            msg = "The game you tried to resign from could not be found.";
             safeSendErrorMsg(session, gameID, msg);
         }
     }
@@ -240,29 +253,6 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     private void checkAndCheckmateNotify(String username, int gameID, GameData gameData) throws IOException {
-//        ChessGame.TeamColor currColor = gameData.game().getTeamTurn();
-//        ChessGame.TeamColor oppColor;
-//        String oppUsername;
-//        ChessGame game = gameData.game();
-//        String msg;
-//        if (currColor == ChessGame.TeamColor.WHITE) {
-//            oppColor = ChessGame.TeamColor.BLACK;
-//            oppUsername = gameData.blackUsername();
-//        }
-//        else {
-//            oppColor = ChessGame.TeamColor.WHITE;
-//            oppUsername = gameData.whiteUsername();
-//        }
-//        boolean inCheck = game.isInCheck(oppColor);
-//        boolean inCheckmate = game.isInCheckmate(oppColor);
-//        if (inCheckmate) {
-//            msg = oppUsername + "is in checkmate and the game is over.";
-//        }
-//        else if (inCheck) {
-//            msg = oppUsername + "is in check.";
-//        }
-//        else {return;}
-//        notifyAllGamePlayers(gameID, msg);
         ChessGame.TeamColor currColor = gameData.game().getTeamTurn();
         ChessGame game = gameData.game();
         String msg;
