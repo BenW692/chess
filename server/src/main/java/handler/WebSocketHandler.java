@@ -8,7 +8,6 @@ import dataaccess.DataAccessException;
 import dataaccess.SessionDAO;
 import dataaccess.UnauthorizedException;
 import io.javalin.websocket.*;
-import model.AuthData;
 import model.GameData;
 import model.UserData;
 import org.eclipse.jetty.websocket.api.Session;
@@ -18,7 +17,6 @@ import websocket.commands.UserGameCommand;
 import websocket.messages.ErrorMessage;
 import websocket.messages.ServerMessage;
 
-import javax.xml.crypto.Data;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.HashSet;
@@ -99,11 +97,6 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             safeSendErrorMsg(session, gameID, msg);
             return;
         }
-//        catch (Exception e) {
-//            // TODO: make better error handling
-//            System.out.print(e);
-//            e.printStackTrace();
-//        }
         // notify all observers and other player in game that someone has joined
         String obsMsg = "";
         try {
@@ -117,21 +110,24 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
                     obsMsg = username + " joined the game as an observer.";
                 }
             }
-            notifyAllGamePlayers(session, gameID, msg);
+            notifyAllGamePlayersButCurrSession(session, gameID, msg);
         }
-//        catch (NullPointerException e) {
-//            System.out.print(e);
-//            e.printStackTrace();
-//        }
         catch (IOException e) {
             msg = "There is an error sending messages from the server.";
             safeSendErrorMsg(session, gameID, msg);
         }
     }
 
-    private void notifyAllGamePlayers(Session session, int gameID, String msg) throws IOException {
+    private void notifyAllGamePlayersButCurrSession(Session session, int gameID, String msg) throws IOException {
         for (Session sess : sessionMap.get(gameID)) {
             if (sess.equals(session) || !sess.isOpen()) {continue;}
+            sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, msg));
+        }
+    }
+
+    private void notifyAllGamePlayers(int gameID, String msg) throws IOException {
+        for (Session sess : sessionMap.get(gameID)) {
+            if (!sess.isOpen()) {continue;}
             sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, msg));
         }
     }
@@ -156,7 +152,7 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             Set<Session> gameSessions = sessionMap.get(gameID);
             gameSessions.remove(session);
             String msg = username + " left the game.";
-            notifyAllGamePlayers(session, gameID, msg);
+            notifyAllGamePlayersButCurrSession(session, gameID, msg);
         }
         catch (NullPointerException e) {
             System.out.print(e);
@@ -177,10 +173,15 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
                 safeSendErrorMsg(session, gameID, "You are not the white or black player in this game, so you cannot make a move.");
             }
             else if (correctTurnCheck(gameData, username)){
+                ChessGame.TeamColor currColor = gameData.game().getTeamTurn();
                 ChessGame game = gameData.game();
+                if (game.isInCheckmate(currColor)) {
+                    safeSendErrorMsg(session, gameID, "You are in checkmate and the game is over, so you cannot make a move.");
+                    return;
+                }
                 move = command.getMove();
                 game.makeMove(move);
-                sessionDAO.updateGame(new GameData(gameID, gameData.whiteUsername(), gameData.whiteUsername(), gameData.gameName(), game), gameID);
+                sessionDAO.updateGame(new GameData(gameID, gameData.whiteUsername(), gameData.blackUsername(), gameData.gameName(), game), gameID);
                 // send updated game and notification to sessions
                 msg = username + " did the following move:" + move.toString();
                 sendMessage(session, gameID, new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameData));
@@ -191,13 +192,14 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
                     sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, msg));
                     sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameData));
                 }
+                // check for checkmate and check for the other player after a move is made and notify if needed
+                checkAndCheckmateNotify(username, gameID, gameData);
             }
             else {
                 safeSendErrorMsg(session, gameID, "It is not your turn, so you cannot make a move.");
             }
         }
         catch (InvalidMoveException e) {
-            // todo: make an error notification that it isn't this players turn
             if (move == null) {msg = "There was an issue parsing the desired move. Please check command syntax.";}
 //            else {msg = move.toString() + " is not a valid move because " + e + ". Please make a different move.";}
             else {msg = move + " is not a valid move. Please make a different move.";}
@@ -211,6 +213,45 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             msg = "The game you are trying to make a move in could not be found in the database.";
             safeSendErrorMsg(session, gameID, msg);
         }
+    }
+
+    private void checkAndCheckmateNotify(String username, int gameID, GameData gameData) throws IOException {
+//        ChessGame.TeamColor currColor = gameData.game().getTeamTurn();
+//        ChessGame.TeamColor oppColor;
+//        String oppUsername;
+//        ChessGame game = gameData.game();
+//        String msg;
+//        if (currColor == ChessGame.TeamColor.WHITE) {
+//            oppColor = ChessGame.TeamColor.BLACK;
+//            oppUsername = gameData.blackUsername();
+//        }
+//        else {
+//            oppColor = ChessGame.TeamColor.WHITE;
+//            oppUsername = gameData.whiteUsername();
+//        }
+//        boolean inCheck = game.isInCheck(oppColor);
+//        boolean inCheckmate = game.isInCheckmate(oppColor);
+//        if (inCheckmate) {
+//            msg = oppUsername + "is in checkmate and the game is over.";
+//        }
+//        else if (inCheck) {
+//            msg = oppUsername + "is in check.";
+//        }
+//        else {return;}
+//        notifyAllGamePlayers(gameID, msg);
+        ChessGame.TeamColor currColor = gameData.game().getTeamTurn();
+        ChessGame game = gameData.game();
+        String msg;
+        boolean inCheck = game.isInCheck(currColor);
+        boolean inCheckmate = game.isInCheckmate(currColor);
+        if (inCheckmate) {
+            msg = username + "is in checkmate and the game is over.";
+        }
+        else if (inCheck) {
+            msg = username + "is in check.";
+        }
+        else {return;}
+        notifyAllGamePlayers(gameID, msg);
     }
 
     private boolean correctTurnCheck(GameData gameData, String username) {
