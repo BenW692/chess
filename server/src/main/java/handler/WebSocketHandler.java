@@ -177,7 +177,7 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             if (!username.equals(gameData.whiteUsername()) && !username.equals(gameData.blackUsername())){
                 safeSendErrorMsg(session, gameID, "You are not the white or black player in this game, so you cannot make a move.");
             }
-            if (checkGameOver(gameID)) {
+            else if (checkGameOver(gameID)) {
                 if (resignedSessions.contains(session)) {
                     safeSendErrorMsg(session, gameID, "When struck a deafening blow, sometimes it is best to stay down. " +
                             "You cannot make a move after admitting defeat.");
