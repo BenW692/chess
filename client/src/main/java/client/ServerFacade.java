@@ -29,10 +29,6 @@ public class ServerFacade {
         httpCommunicator = new HttpCommunicator(host, port);
     }
 
-//    public void updateAuthToken(String currUserAuthToken) {
-//        this.currUserAuthToken = currUserAuthToken;
-//    }
-
     private HTTPRequestResponse sendHTTPRequest(Record httpBody, Map<String, String> httpHeader, String path, String httpMethod){
         return httpCommunicator.sendHTTPRequest(httpBody, httpHeader, path, httpMethod);
     }
@@ -65,7 +61,6 @@ public class ServerFacade {
         return sendHTTPRequest(null, header, "/game", "get");
     }
     public HTTPRequestResponse createGame(String gameName) {
-        // TODO: creating a game puts the new game as the first option in the list of games. We are putting it in reverse order
         if (header.isEmpty()) {
             return new HTTPRequestResponse(false, "You are unauthorized to do this action. Please login first.", null);
         }

@@ -35,7 +35,6 @@ public class WebSocketCommunicator extends Endpoint {
                 }
             });
         } catch (Exception e) {
-            //TODO: make this throw an error that the client will catch
             System.out.print(e);
             e.printStackTrace();
         }
@@ -50,7 +49,6 @@ public class WebSocketCommunicator extends Endpoint {
                 session.getBasicRemote().sendText(new Gson().toJson(cmd, UserGameCommand.class));
             }
         } catch (Exception e) {
-            //TODO: make this throw an error that the client will catch
             System.out.print(e);
             e.printStackTrace();
         }

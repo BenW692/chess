@@ -102,7 +102,6 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         String obsMsg = "";
         try {
             if (gameID != -1 && game != null) {
-                // TODO: sometimes I have already joined a game and then I close the client. If I open a new client with the same database and try to observe a game as the same user, this will print that I joined as the team color I had joined with initially. I need to have a finally whenever the client closes that cleans things up.
                 if (game.whiteUsername() != null && game.whiteUsername().equals(username)) {
                     obsMsg = username + " joined the game as the white player.";
                 } else if (game.blackUsername() != null && game.blackUsername().equals(username)){
