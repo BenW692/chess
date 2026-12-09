@@ -41,7 +41,7 @@ public class Client implements ServerMessageObserver {
     private PrintStream outStream;
     private Scanner terminalScanner;
     private BoardDrawer boardDrawer;
-    private static final Pattern posPattern = Pattern.compile("[a-h][1-8]");
+    private static final Pattern PATTERN = Pattern.compile("[a-h][1-8]");
 
     public Client(String host, int port) throws Exception {
         this.host = host;
@@ -406,7 +406,7 @@ public class Client implements ServerMessageObserver {
                     "highlight <PIECE LOCATION> - highlight legal moves for the selected piece");
         } else {
             if (activeGameID != -1) {
-                boolean valid = posPattern.matcher(params[1]).matches();
+                boolean valid = PATTERN.matcher(params[1]).matches();
                 if (!valid) {
                     response = getErrorResponse("The syntax of your position command is incorrect. Please use <letter><number> (i.e. a2).");
                     return response;
@@ -441,7 +441,7 @@ public class Client implements ServerMessageObserver {
             response = getErrorResponse("Make move command was not entered correctly. Please follow this syntax:"+
                     "move <INITIAL LOCATION> to <FINAL LOCATION> <PROMOTION PIECE>");
         } else if (activeGameID != -1) {
-            boolean valid = posPattern.matcher(params[1]).matches() && posPattern.matcher(params[3]).matches();
+            boolean valid = PATTERN.matcher(params[1]).matches() && PATTERN.matcher(params[3]).matches();
             if (!valid) {
                 response = getErrorResponse("The syntax of your position command is incorrect. Please use <letter><number> (i.e. a2).");
                 return response;
