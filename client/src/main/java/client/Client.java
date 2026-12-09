@@ -7,12 +7,14 @@ import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
 import model.GameData;
 import model.*;
+import org.jetbrains.annotations.NotNull;
 import websocket.messages.ErrorMessage;
 import websocket.messages.ServerMessage;
 
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.regex.Pattern;
 
 import static java.lang.Integer.parseInt;
 import static ui.EscapeSequences.*;
@@ -20,31 +22,26 @@ import static ui.EscapeSequences.*;
 public class Client implements ServerMessageObserver {
     private String host;
     private int port;
-
     enum ClientState {
         LOGGEDOUT,
         LOGGEDIN,
         DISPLAYGAME
     }
-
     String currUserAuthToken;
     Map<Integer, Integer> gameList = new HashMap<>();
-
     //server facade instance
     private ServerFacade serverFacade;
     private ChessGame chessGame;
     private ChessBoard gameBoard;
     private ClientState clientState = ClientState.LOGGEDOUT;
-    ;
     private ChessGame.TeamColor userTeamColor;
     private int activeGameID = -1;
-
     //websocket facade instance
     WebSocketFacade webSocketFacade;
-
     private PrintStream outStream;
     private Scanner terminalScanner;
     private BoardDrawer boardDrawer;
+    private static final Pattern posPattern = Pattern.compile("[a-h][1-8]");
 
     public Client(String host, int port) throws Exception {
         this.host = host;
@@ -141,8 +138,7 @@ public class Client implements ServerMessageObserver {
         } else if (line.startsWith("login")) {
             response = loginCommand(out, line);
         } else {
-            out.print(SET_TEXT_COLOR_RED);
-            response = new String[]{"The command you entered is not a valid command. Please type help to see what the command options are."};
+            response = getErrorResponse("The command you entered is not a valid command. Please type help to see what the command options are.");
         }
         printWIndent(out, response);
         return true;
@@ -177,8 +173,7 @@ public class Client implements ServerMessageObserver {
         } else if (line.equalsIgnoreCase("logout")) {
             response = logoutCommand(out);
         } else {
-            out.print(SET_TEXT_COLOR_RED);
-            response = new String[]{"The command you entered is not a valid command. Please type help to see what the command options are."};
+            response = getErrorResponse("The command you entered is not a valid command. Please type help to see what the command options are.");
         }
         printWIndent(out, response);
         return true;
@@ -188,9 +183,9 @@ public class Client implements ServerMessageObserver {
         out.print(RESET_TEXT_COLOR);
         out.print(RESET_BG_COLOR);
         out.print("[GAMEPLAY]>>>\n ");
+        out.print(SET_TEXT_COLOR_BLUE);
 
         String line = scanner.nextLine();
-        out.print(SET_TEXT_COLOR_BLUE);
         String[] response;
         if (line.equalsIgnoreCase("quit")) {
             return false;
@@ -215,11 +210,18 @@ public class Client implements ServerMessageObserver {
         } else if (line.equalsIgnoreCase("logout")) {
             response = logoutCommand(out);
         } else {
-            out.print(SET_TEXT_COLOR_RED);
-            response = new String[]{"The command you entered is not a valid command. Please type help to see what the command options are."};
+            response = getErrorResponse("The command you entered is not a valid command. Please type help to see what the command options are.");
         }
         printWIndent(out, response);
         return true;
+    }
+
+    @NotNull
+    private String[] getErrorResponse(String msg) {
+        String[] response;
+        outStream.print(SET_TEXT_COLOR_RED);
+        response = new String[]{"Error: " + msg};
+        return response;
     }
 
     private String[] loginCommand(PrintStream out, String line) {
@@ -227,9 +229,8 @@ public class Client implements ServerMessageObserver {
         String[] params = line.split(" ");
         // send this list to server facade
         if (params.length != 3) {
-            out.print(SET_TEXT_COLOR_RED);
-            response = new String[]{"Login parameters were not entered correctly. Please follow this syntax:",
-                    "login <USERNAME> <PASSWORD> - to play chess"};
+            response = getErrorResponse("Login parameters were not entered correctly. Please follow this " +
+                    "syntax: login <USERNAME> <PASSWORD> - to play chess");
         } else {
             HTTPRequestResponse reqResponse = serverFacade.login(new LoginRequest(params[1], params[2]));
             if (!reqResponse.success()) {
@@ -248,16 +249,14 @@ public class Client implements ServerMessageObserver {
         String[] response;
         String[] params = line.split(" ");
         if (params.length != 4) {
-            out.print(SET_TEXT_COLOR_RED);
-            response = new String[]{"Register parameters were not entered correctly. Please follow this syntax:",
-                    "register <USERNAME> <PASSWORD> <EMAIL> - to create an account"};
+            response = getErrorResponse("Register parameters were not entered correctly. Please follow this syntax:" +
+                    "register <USERNAME> <PASSWORD> <EMAIL> - to create an account");
         }
         // send this list to server facade
         else {
             HTTPRequestResponse registerResponse = serverFacade.register(new RegisterRequest(params[1], params[2], params[3]));
             if (!registerResponse.success()) {
-                out.print(SET_TEXT_COLOR_RED);
-                response = new String[]{registerResponse.message()};
+                response = getErrorResponse(registerResponse.message());
                 return response;
             }
             HTTPRequestResponse loginResponse = serverFacade.login(new LoginRequest(params[1], params[2]));
@@ -289,9 +288,8 @@ public class Client implements ServerMessageObserver {
     private String[] observeCommand(PrintStream out, String line, String[] response) {
         String[] params = line.split(" ");
         if (params.length != 2) {
-            out.print(SET_TEXT_COLOR_RED);
-            response = new String[]{"Observe parameters were not entered correctly. Please follow this syntax:",
-                    "observe <ID> - observe the specified game"};
+            response = getErrorResponse("Observe parameters were not entered correctly. Please follow this syntax:" +
+                    "observe <ID> - observe the specified game");
         } else {
             int listGameIndex = parseInt(params[1]);
             activeGameID = gameList.get(listGameIndex);
@@ -307,8 +305,7 @@ public class Client implements ServerMessageObserver {
         String[] response;
         HTTPRequestResponse reqResponse = serverFacade.listGames();
         if (!reqResponse.success()) {
-            out.print(SET_TEXT_COLOR_RED);
-            response = new String[]{reqResponse.message()};
+            response = getErrorResponse(reqResponse.message());
         } else {
             // print out each of the games
             JsonObject httpBody = JsonParser.parseString(reqResponse.httpBody()).getAsJsonObject();
@@ -345,9 +342,8 @@ public class Client implements ServerMessageObserver {
         String[] params = line.split(" ");
         // send this list to server facade
         if (params.length != 3) {
-            out.print(SET_TEXT_COLOR_RED);
-            response = new String[]{"Join parameters were not entered correctly. Please follow this syntax:",
-                    "join <ID> [WHITE or BLACK] - join a game as the specified team color"};
+            response = getErrorResponse("Join parameters were not entered correctly. Please follow this syntax:" +
+                    "join <ID> [WHITE or BLACK] - join a game as the specified team color");
         }
         else {
             if (params[2].equalsIgnoreCase("white")) {
@@ -363,17 +359,16 @@ public class Client implements ServerMessageObserver {
                 activeGameID = gameID;
                 HTTPRequestResponse reqResponse = serverFacade.joinGame(params[2], gameID);
                 if (!reqResponse.success()) {
-                    out.print(SET_TEXT_COLOR_RED);
-                    response = new String[]{"The command failed for one of two reasons: ", "The game you are trying to join does not exist.",
-                            reqResponse.message()};
+                    response = getErrorResponse("The command failed for one of two reasons: " +
+                            "The game you are trying to join does not exist. " +
+                            reqResponse.message());
                     return response;
                 } else {
                     clientState = ClientState.DISPLAYGAME;
                     response = new String[]{reqResponse.message()};
                 }
             } catch (NumberFormatException e) {
-                out.print(SET_TEXT_COLOR_RED);
-                response = new String[]{"The game ID must be a number."};
+                response = getErrorResponse("The game ID must be a number.");
             }
             // send web socket CONNECT command
             webSocketFacade.joinGame(currUserAuthToken, activeGameID);
@@ -385,14 +380,12 @@ public class Client implements ServerMessageObserver {
         String[] response;
         String[] params = line.split(" ");
         if (params.length != 2) {
-            out.print(SET_TEXT_COLOR_RED);
-            response = new String[]{"Create parameters were not entered correctly. Please follow this syntax:",
-                    "create <NAME> - creates a new game"};
+            response = getErrorResponse("Create parameters were not entered correctly. Please follow this syntax:"+
+                    "create <NAME> - creates a new game");
         } else {
             HTTPRequestResponse reqResponse = serverFacade.createGame(params[1]);
             if (!reqResponse.success()) {
-                out.print(SET_TEXT_COLOR_RED);
-                response = new String[]{reqResponse.message()};
+                response = getErrorResponse(reqResponse.message());
             } else {
                 JsonObject httpBody = JsonParser.parseString(reqResponse.httpBody()).getAsJsonObject();
                 Map<String, Integer> game = new Gson().fromJson(httpBody, new TypeToken<Map<String, Integer>>() {
@@ -409,11 +402,15 @@ public class Client implements ServerMessageObserver {
         String[] response;
         String[] params = line.split(" ");
         if (params.length != 2) {
-            out.print(SET_TEXT_COLOR_RED);
-            response = new String[]{"Highlight moves command was not entered correctly. Please follow this syntax:",
-                    "highlight <PIECE LOCATION> - highlight legal moves for the selected piece"};
+            response = getErrorResponse("Highlight moves command was not entered correctly. Please follow this syntax:"+
+                    "highlight <PIECE LOCATION> - highlight legal moves for the selected piece");
         } else {
             if (activeGameID != -1) {
+                boolean valid = posPattern.matcher(params[1]).matches();
+                if (!valid) {
+                    response = getErrorResponse("The syntax of your position command is incorrect. Please use <letter><number> (i.e. a2).");
+                    return response;
+                }
                 boardDrawer.displayMoveOptions(params[1], chessGame);
                 response = new String[]{};
             } else {
@@ -440,11 +437,15 @@ public class Client implements ServerMessageObserver {
         // "move <INITIAL LOCATION> to <FINAL LOCATION> - input the move you want to make"
         String[] response = {};
         String[] params = line.split(" ");
-        if (params.length != 4 || params.length != 5) {
-            out.print(SET_TEXT_COLOR_RED);
-            response = new String[]{"Make move command was not entered correctly. Please follow this syntax:",
-                    "move <INITIAL LOCATION> to <FINAL LOCATION> <PROMOTION PIECE>"};
+        if (params.length != 4 && params.length != 5) {
+            response = getErrorResponse("Make move command was not entered correctly. Please follow this syntax:"+
+                    "move <INITIAL LOCATION> to <FINAL LOCATION> <PROMOTION PIECE>");
         } else if (activeGameID != -1) {
+            boolean valid = posPattern.matcher(params[1]).matches() && posPattern.matcher(params[3]).matches();
+            if (!valid) {
+                response = getErrorResponse("The syntax of your position command is incorrect. Please use <letter><number> (i.e. a2).");
+                return response;
+            }
             ChessPosition startPos = boardDrawer.getPositionFromString(params[1]);
             ChessPosition endPos = boardDrawer.getPositionFromString(params[3]);
             ChessMove move = null;
@@ -470,8 +471,8 @@ public class Client implements ServerMessageObserver {
                         promotionType = ChessPiece.PieceType.BISHOP;
                     }
                     default -> {
-                        outStream.print(SET_TEXT_COLOR_RED);
-                        outStream.print("That is not an allowed promotion piece.");
+                        response = getErrorResponse("That is not an allowed promotion piece.");
+                        return response;
                     }
                 }
                 move = new ChessMove(startPos, endPos, promotionType);

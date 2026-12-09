@@ -237,7 +237,7 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
                     sendMessage(sess, gameID, new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameData));
                 }
                 // check for checkmate and check for the other player after a move is made and notify if needed
-                checkAndCheckmateNotify(username, gameID, gameData);
+                checkAndCheckmateNotify(gameID, gameData);
             }
             else {
                 safeSendErrorMsg(session, gameID, "It is not your turn, so you cannot make a move.");
@@ -268,8 +268,13 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         return false;
     }
 
-    private void checkAndCheckmateNotify(String username, int gameID, GameData gameData) throws IOException {
+    private void checkAndCheckmateNotify(int gameID, GameData gameData) throws IOException {
+        // curr color will have switched to the other team when this function is called. So we are checking if the
+        // move that just happened put the other team (the games current turn team) in check
         ChessGame.TeamColor currColor = gameData.game().getTeamTurn();
+        String username;
+        if (currColor == ChessGame.TeamColor.WHITE) {username = gameData.whiteUsername();}
+        else {username = gameData.blackUsername();}
         ChessGame game = gameData.game();
         String msg;
         boolean inCheck = game.isInCheck(currColor);

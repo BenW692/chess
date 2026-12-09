@@ -25,6 +25,7 @@ public class BoardDrawer {
     private PrintStream outStream;
     private  ChessGame.TeamColor userTeamColor;
 
+
     public BoardDrawer (PrintStream outStream, ChessGame.TeamColor userTeamColor) {
         this.outStream = outStream;
         this.userTeamColor = userTeamColor;
@@ -34,6 +35,11 @@ public class BoardDrawer {
         ChessPosition startPos = getPositionFromString(pos);
         Collection <ChessMove> validMoves = chessGame.validMoves(startPos);
         Collection<ChessPosition> validEndPositions = new ArrayList<>();
+        if (chessGame.getBoard().getPiece(startPos) == null) {
+            outStream.print(SET_TEXT_COLOR_RED);
+            outStream.print("Error: there is no piece at that position, so no valid moves can be highlighted.\n");
+            return;
+        }
         for (var move : validMoves)
         {
             validEndPositions.add(move.getEndPosition());
