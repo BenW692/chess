@@ -280,10 +280,10 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         boolean inCheck = game.isInCheck(currColor);
         boolean inCheckmate = game.isInCheckmate(currColor);
         if (inCheckmate) {
-            msg = username + "is in checkmate and the game is over.";
+            msg = username + " is in checkmate and the game is over.";
         }
         else if (inCheck) {
-            msg = username + "is in check.";
+            msg = username + " is in check.";
         }
         else {return;}
         notifyAllGamePlayers(gameID, msg);
